@@ -50,11 +50,11 @@ textarea{width:100%;min-height:70px;font-size:12px;border:1px solid var(--bd);bo
 </style></head><body>
 <main id="app"></main>
 <nav id="nav"></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
 <script>
 var S={articles:[],ca:[],ops:[],ventes:[]},tab="resume",msg="",arm=null,recv=null;
-try{var r=localStorage.getItem("gm1");if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
-function save(){try{localStorage.setItem("gm1",JSON.stringify(S))}catch(e){}}
-function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function uid(){return (window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function fm(n){return (Math.round(n*100)/100).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" $"}
 function qf(n){return (Math.round(n*1000)/1000).toLocaleString("fr-FR")}
@@ -92,7 +92,7 @@ function addArticle(){
   var n=V("an"),u=V("au")||"pièce";
   if(!n)return toast("Écrivez le nom de l’article.");
   if(S.articles.some(function(a){return a.n.toLowerCase()===n.toLowerCase()}))return toast("Cet article existe déjà.");
-  S.articles.push({id:uid(),n:n,u:u});save();render()
+  S.articles.push({id:uid(),n:n,u:u,d:Date.now()});save();render()
 }
 function addCa(){
   var m=parseFloat(V("cm"));if(!(m>0))return toast("Entrez un montant supérieur à 0.");
@@ -131,7 +131,7 @@ function vResume(c){
   return '<h1>Résumé</h1>'+dueBanner()+'<div class="grid">'+k("Argent en caisse",fm(c.caisse),"big")+
   k("Chiffre d’affaires",fm(c.ca))+k("Argent mis",fm(c.caIn))+k("Ventes encaissées",fm(c.vt))+k("Bénéfice total",fm(c.tp))+k("À encaisser (dettes)",fm(c.dette))+k("Total achats",fm(c.achats))+
   k("Opérations en cours",c.encN+" · "+fm(c.enc))+k("Valeur du stock",fm(c.sv))+k("Apports externes",fm(c.apport))+'</div>'+
-  profitTable(c)+'<h2>Sauvegarde</h2><div class="card"><p class="mu" style="margin-top:0">Les données restent dans ce navigateur. Copiez ce texte et gardez-le en lieu sûr pour pouvoir tout restaurer.</p><textarea id="bk"></textarea><button class="sm ghost" onclick="exportData()">Afficher la sauvegarde</button><button class="sm ghost" onclick="importData()">Restaurer</button></div>'
+  profitTable(c)+'<h2>Sauvegarde</h2><div class="card"><p class="mu" style="margin-top:0">Vos données sont enregistrées dans les tables Supabase. Cette sauvegarde est une copie de sécurité supplémentaire que vous pouvez garder en lieu sûr.</p><textarea id="bk"></textarea><button class="sm ghost" onclick="exportData()">Afficher la sauvegarde</button><button class="sm ghost" onclick="importData()">Restaurer</button></div>'
 }
 function vArticles(c){
   var h='<h1>Articles</h1><div class="card"><label>Nom de l’article</label><input id="an" placeholder="Ex. Riz 25 kg"><label>Unité</label><input id="au" list="ul" placeholder="pièce, sac, carton, kg…"><datalist id="ul"><option>pièce<option>sac<option>carton<option>kg<option>litre<option>paquet</datalist><button onclick="addArticle()">Créer l’article</button></div>';
@@ -175,7 +175,7 @@ function vStockV1(c){
   return h+'<div class="card" style="margin-top:12px;overflow-x:auto"><table><tr><th>Article</th><th>Quantité</th><th>Coût moyen</th><th>Valeur</th></tr>'+c.rows.map(function(r){return '<tr><td>'+esc(r.a.n)+'</td><td class="num '+(r.q<=0?"z":"")+'">'+qf(r.q)+' '+esc(r.a.u)+'</td><td class="num">'+fm(r.avg)+'</td><td class="num">'+fm(r.val)+'</td></tr>'}).join("")+'</table></div>'
 }
 var TABS=[["resume","📊","Résumé",vResume],["articles","🏷️","Articles",vArticles],["caisse","💰","Caisse",vCaisse],["achats","🚚","Achats",vAchats],["ventes","🧾","Ventes",vVentes],["dettes","💳","Dettes",vDettes],["stock","📦","Stock",vStock],["cloture","🔒","Clôture",vCloture]];
-function render(){
+function renderApp(){
   var c=calc(),t=TABS.find(function(x){return x[0]===tab});
   document.getElementById("app").innerHTML=(msg?'<div class="msg" role="alert">'+esc(msg)+'</div>':"")+t[3](c);
   document.getElementById("nav").innerHTML=TABS.map(function(x){return '<button class="'+(x[0]===tab?"on":"")+'" onclick="go(\''+x[0]+'\')"><span>'+x[1]+'</span>'+x[2]+'</button>'}).join("");
@@ -219,7 +219,7 @@ function addDetail(){
   if(q>stockOf(calc(),a).q+1e-9)return toast("Stock insuffisant : il reste "+qf(stockOf(calc(),a).q)+".");
   var t=S.articles.find(function(x){return x.n.toLowerCase()===nm.toLowerCase()});
   if(t&&t.id===a)return toast("Le nouvel article doit être différent de l’article ouvert.");
-  if(!t){t={id:uid(),n:nm,u:u};S.articles.push(t)}
+  if(!t){t={id:uid(),n:nm,u:u,d:Date.now()};S.articles.push(t)}
   (S.details=S.details||[]).push({id:uid(),a:a,q:q,to:t.id,q2:q2,d:Date.now()});save();render()
 }
 function del(kind,id){if(locked(kind,id))return toast("Journée scellée : cette écriture ne peut plus être modifiée.");
@@ -366,5 +366,147 @@ function vCloture(c){
   }
   return h+histJ(J)
 }
-render();
+var sb=null,user=null,sync="",pt=null,readOk=false,flushing=false,unsynced=false,snap=null,chain=Promise.resolve();
+var ORDER=["articles","caisse_mouvements","operations","operation_lignes","ventes","details","clotures","cloture_lignes"];
+var KEYS={articles:["id"],caisse_mouvements:["id"],operations:["id"],operation_lignes:["operation_id","rang"],ventes:["id"],details:["id"],clotures:["id"],cloture_lignes:["cloture_id","article_id"]};
+var ORD={articles:["cree_le","id"],caisse_mouvements:["cree_le","id"],operations:["cree_le","id"],operation_lignes:["operation_id","rang"],ventes:["cree_le","id"],details:["cree_le","id"],clotures:["ferme_le","id"],cloture_lignes:["cloture_id","article_id"]};
+function iso(ms){return new Date(ms).toISOString()}
+function R(x){return Math.round((+x||0)*1e4)/1e4}
+function keyOf(t,r){return KEYS[t].map(function(k){return r[k]}).join("|")}
+function emptyS(){return{articles:[],ca:[],ops:[],ventes:[],details:[],jours:[]}}
+function toRows(D){
+  var T={articles:[],caisse_mouvements:[],operations:[],operation_lignes:[],ventes:[],details:[],clotures:[],cloture_lignes:[]};
+  D.articles.forEach(function(a,i){T.articles.push({id:a.id,nom:a.n,unite:a.u||"pièce",cree_le:iso(a.d||i+1)})});
+  D.ca.forEach(function(x){T.caisse_mouvements.push({id:x.id,montant:R(x.m),infos:x.i||"",ajustement:!!x.adj,cree_le:iso(x.d)})});
+  D.ops.forEach(function(o){
+    T.operations.push({id:o.id,source:o.src,montant:R(o.m),infos:o.i||"",statut:o.status,cree_le:iso(o.d),recu_le:o.d2?iso(o.d2):null});
+    (o.lines||[]).forEach(function(l,i){T.operation_lignes.push({operation_id:o.id,rang:i,article_id:l.a,quantite:R(l.q),cout:R(l.c)})})
+  });
+  D.ventes.forEach(function(v){var dette=v.mode==="dette";T.ventes.push({id:v.id,article_id:v.a,quantite:R(v.q),prix_unitaire:R(v.p),mode:v.mode||"cash",client:v.client||"",echeance:v.e||null,paye:dette?!!v.paid:true,paye_le:v.pd?iso(v.pd):null,date_vente:iso(v.dt||v.d),cree_le:iso(v.d)})});
+  (D.details||[]).forEach(function(d){T.details.push({id:d.id,article_source:d.a,quantite:R(d.q),article_cible:d.to,quantite_obtenue:R(d.q2),cree_le:iso(d.d)})});
+  (D.jours||[]).forEach(function(j){
+    T.clotures.push({id:j.id,ferme_le:iso(j.t),total_ventes:R(j.tot),attendu:R(j.exp),compte:R(j.cash),ecart:R(j.ec),conclusion:j.note||""});
+    Object.keys(j.stock||{}).forEach(function(a){T.cloture_lignes.push({cloture_id:j.id,article_id:a,quantite:R(j.stock[a])})})
+  });
+  return T
+}
+function index(T){var m={};ORDER.forEach(function(t){m[t]={};T[t].forEach(function(r){m[t][keyOf(t,r)]=r})});return m}
+function fromRows(T){
+  var ms=function(x){return Date.parse(x)},ln={},sk={};
+  T.operation_lignes.forEach(function(l){(ln[l.operation_id]=ln[l.operation_id]||[]).push({rang:l.rang,a:l.article_id,q:Number(l.quantite),c:Number(l.cout)})});
+  T.cloture_lignes.forEach(function(l){(sk[l.cloture_id]=sk[l.cloture_id]||{})[l.article_id]=Number(l.quantite)});
+  return{
+    articles:T.articles.map(function(a){return{id:a.id,n:a.nom,u:a.unite,d:ms(a.cree_le)}}),
+    ca:T.caisse_mouvements.map(function(x){var o={id:x.id,m:Number(x.montant),i:x.infos||"",d:ms(x.cree_le)};if(x.ajustement)o.adj=true;return o}),
+    ops:T.operations.map(function(o){var r={id:o.id,m:Number(o.montant),src:o.source,i:o.infos||"",status:o.statut,d:ms(o.cree_le),lines:(ln[o.id]||[]).sort(function(x,y){return x.rang-y.rang}).map(function(l){return{a:l.a,q:l.q,c:l.c}})};if(o.recu_le)r.d2=ms(o.recu_le);return r}),
+    ventes:T.ventes.map(function(v){var r={id:v.id,a:v.article_id,q:Number(v.quantite),p:Number(v.prix_unitaire),d:ms(v.cree_le),dt:ms(v.date_vente),mode:v.mode,client:v.client||"",e:v.echeance||"",paid:!!v.paye};if(v.paye_le)r.pd=ms(v.paye_le);return r}),
+    details:T.details.map(function(d){return{id:d.id,a:d.article_source,q:Number(d.quantite),to:d.article_cible,q2:Number(d.quantite_obtenue),d:ms(d.cree_le)}}),
+    jours:T.clotures.map(function(j){return{id:j.id,t:ms(j.ferme_le),tot:Number(j.total_ventes),exp:Number(j.attendu),cash:Number(j.compte),ec:Number(j.ecart),note:j.conclusion||"",stock:sk[j.id]||{}}})
+  }
+}
+async function fetchAll(t){
+  var out=[],from=0;
+  for(;;){
+    var q=sb.from(t).select("*");ORD[t].forEach(function(c){q=q.order(c)});
+    var r=await q.range(from,from+999);
+    if(r.error)throw r.error;
+    out=out.concat(r.data);if(r.data.length<1000)return out;from+=1000
+  }
+}
+async function loadAll(){
+  var T={};
+  for(const t of ORDER)T[t]=await fetchAll(t);
+  S=fromRows(T);snap=index(toRows(S))
+}
+async function bulk(arr,n,fn){for(var i=0;i<arr.length;i+=n){var e=await fn(arr.slice(i,i+n));if(e)throw e}}
+function paintSync(){var e=document.getElementById("sy");if(e)e.textContent=sync}
+async function flush(){
+  if(!sb||!user||!readOk)return;
+  flushing=true;
+  try{
+    var cur=index(toRows(S)),ups={},dels={},log=[];
+    ORDER.forEach(function(t){
+      ups[t]=[];dels[t]=[];
+      Object.keys(cur[t]).forEach(function(k){
+        var r=cur[t][k],o=snap[t][k];
+        if(!o){ups[t].push(r);log.push({table_name:t,action:"ajout",ligne_id:k,donnees:r})}
+        else if(JSON.stringify(o)!==JSON.stringify(r)){ups[t].push(r);log.push({table_name:t,action:"modification",ligne_id:k,donnees:r})}
+      });
+      Object.keys(snap[t]).forEach(function(k){if(!cur[t][k]){dels[t].push(snap[t][k]);log.push({table_name:t,action:"suppression",ligne_id:k,donnees:snap[t][k]})}})
+    });
+    for(const t of ORDER){
+      await bulk(ups[t],500,async function(rows){return (await sb.from(t).upsert(rows,{onConflict:KEYS[t].join(",")})).error})
+    }
+    for(const t of ORDER.slice().reverse()){
+      if(!dels[t].length)continue;
+      if(KEYS[t].length===1)await bulk(dels[t],100,async function(rows){return (await sb.from(t).delete().in("id",rows.map(function(r){return r.id}))).error});
+      else for(const r of dels[t]){var q=sb.from(t).delete();KEYS[t].forEach(function(k){q=q.eq(k,r[k])});var e=(await q).error;if(e)throw e}
+    }
+    snap=cur;unsynced=false;sync="☁️ Synchronisé";
+    if(log.length){
+      try{await bulk(log,500,async function(rows){return (await sb.from("journal").insert(rows)).error})}
+      catch(e){sync="☁️ Synchronisé (journal incomplet : "+(e.message||e)+")"}
+    }
+  }catch(e){unsynced=true;sync="⚠️ Non synchronisé : "+(e.message||e)}
+  flushing=false;paintSync()
+}
+function push(){
+  if(!sb||!user)return;
+  if(!readOk){sync="⚠️ Lecture initiale échouée : rien n’est enregistré. Rechargez la page.";paintSync();return}
+  sync="⏳ Enregistrement…";paintSync();clearTimeout(pt);
+  pt=setTimeout(function(){pt=null;chain=chain.then(flush)},500)
+}
+function save(){push()}
+async function afterLogin(){
+  readOk=false;S=emptyS();snap=null;
+  try{await loadAll()}catch(e){sync="Lecture impossible : "+(e.message||e);return}
+  readOk=true;sync="☁️ Synchronisé";
+  if(!S.articles.length&&!S.ca.length&&!S.ops.length&&!S.ventes.length){
+    try{var r=localStorage.getItem("gm1");if(r){S=Object.assign(S,JSON.parse(r));save()}}catch(e){}
+  }
+}
+/*UI*/
+function showLogin(){
+  document.getElementById("nav").innerHTML="";
+  document.getElementById("app").innerHTML=(msg?'<div class="msg" role="alert">'+esc(msg)+'</div>':"")+'<h1>Gestion du magasin</h1><div class="card"><label>E-mail</label><input id="le" type="email" autocomplete="username"><label>Mot de passe</label><input id="lp" type="password" autocomplete="current-password"><button onclick="login()">Se connecter</button><button class="ghost" style="margin-left:8px" onclick="signup()">Créer le compte</button></div>';
+  msg=""
+}
+function showErr(){
+  document.getElementById("nav").innerHTML="";
+  document.getElementById("app").innerHTML='<h1>Gestion du magasin</h1><div class="msg" role="alert">'+esc(sync)+'</div><p class="mu">Vérifiez que le fichier supabase.sql a bien été exécuté, puis réessayez.</p><button onclick="location.reload()">Réessayer</button><button class="ghost" style="margin-left:8px" onclick="logout()">Déconnexion</button>'
+}
+async function login(){
+  var r=await sb.auth.signInWithPassword({email:V("le"),password:document.getElementById("lp").value});
+  if(r.error)return toast(r.error.message);
+  user=r.data.user;await afterLogin();render()
+}
+async function signup(){
+  var r=await sb.auth.signUp({email:V("le"),password:document.getElementById("lp").value});
+  if(r.error)return toast(r.error.message);
+  if(!r.data.session)return toast("Compte créé. Confirmez votre e-mail, puis connectez-vous.");
+  user=r.data.user;await afterLogin();render()
+}
+async function logout(){
+  await sb.auth.signOut();user=null;readOk=false;S=emptyS();snap=null;tab="resume";render()
+}
+function render(){
+  if(!user){showLogin();return}
+  if(!readOk){showErr();return}
+  renderApp();
+  document.getElementById("app").insertAdjacentHTML("afterbegin",'<div class="row mu" style="margin-bottom:6px"><span id="sy">'+esc(sync||"☁️ Synchronisé")+'</span><a href="#" onclick="logout();return false">Déconnexion</a></div>')
+}
+async function boot(){
+  if(!window.supabase||!window.SB_URL||String(window.SB_URL).indexOf("VOTRE")>=0){
+    document.getElementById("app").innerHTML='<div class="msg">Renseignez l’adresse et la clé de votre projet Supabase dans le fichier config.js.</div>';return}
+  sb=window.supabase.createClient(window.SB_URL,window.SB_KEY);
+  var s=await sb.auth.getSession();
+  user=s.data.session?s.data.session.user:null;
+  if(user)await afterLogin();
+  render()
+}
+document.addEventListener("visibilitychange",async function(){
+  if(document.visibilityState==="visible"&&user&&readOk&&!pt&&!flushing&&!unsynced){try{await loadAll();render()}catch(e){}}
+});
+window.addEventListener("beforeunload",function(e){if(pt||flushing||unsynced){e.preventDefault();e.returnValue=""}});
+boot();
 </script></body></html>
