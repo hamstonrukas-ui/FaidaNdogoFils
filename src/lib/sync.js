@@ -6,6 +6,8 @@ export const ORDER = ["articles", "journees", "caisse_mouvements", "operations",
 const KEYS = { articles: ["id"], journees: ["id"], caisse_mouvements: ["id"], operations: ["id"], operation_lignes: ["operation_id", "rang"], ventes: ["id"], details: ["id"], journee_lignes: ["journee_id", "article_id"] };
 const ORD = { articles: ["cree_le", "id"], journees: ["ouvert_le", "id"], caisse_mouvements: ["cree_le", "id"], operations: ["cree_le", "id"], operation_lignes: ["operation_id", "rang"], ventes: ["cree_le", "id"], details: ["cree_le", "id"], journee_lignes: ["journee_id", "article_id"] };
 
+// Les tables de l'application commencent par "mg_" pour ne jamais entrer en conflit avec d'autres tables du projet
+const TBL = (t) => "mg_" + t;
 const iso = (ms) => new Date(ms).toISOString();
 const R = (x) => Math.round((+x || 0) * 1e4) / 1e4;
 const N = (x) => (x == null ? null : R(x));
@@ -61,7 +63,7 @@ export function index(T) {
 async function fetchAll(sb, t) {
   let out = [], from = 0;
   for (;;) {
-    let q = sb.from(t).select("*");
+    let q = sb.from(TBL(t)).select("*");
     ORD[t].forEach((c) => (q = q.order(c)));
     const r = await q.range(from, from + 999);
     if (r.error) throw r.error;
@@ -100,20 +102,20 @@ export async function flushDiff(sb, snap, S) {
   });
   if (!log.length) return { snap: cur, logError: "" };
   for (const t of ORDER) {
-    await bulk(ups[t], 500, async (rows) => (await sb.from(t).upsert(rows, { onConflict: KEYS[t].join(",") })).error);
+    await bulk(ups[t], 500, async (rows) => (await sb.from(TBL(t)).upsert(rows, { onConflict: KEYS[t].join(",") })).error);
   }
   for (const t of [...ORDER].reverse()) {
     if (!dels[t].length) continue;
-    if (KEYS[t].length === 1) await bulk(dels[t], 100, async (rows) => (await sb.from(t).delete().in("id", rows.map((r) => r.id))).error);
+    if (KEYS[t].length === 1) await bulk(dels[t], 100, async (rows) => (await sb.from(TBL(t)).delete().in("id", rows.map((r) => r.id))).error);
     else for (const r of dels[t]) {
-      let q = sb.from(t).delete();
+      let q = sb.from(TBL(t)).delete();
       KEYS[t].forEach((k) => (q = q.eq(k, r[k])));
       const e = (await q).error;
       if (e) throw e;
     }
   }
   let logError = "";
-  try { await bulk(log, 500, async (rows) => (await sb.from("journal").insert(rows)).error); }
+  try { await bulk(log, 500, async (rows) => (await sb.from("mg_journal").insert(rows)).error); }
   catch (e) { logError = e.message || String(e); }
   return { snap: cur, logError };
 }
