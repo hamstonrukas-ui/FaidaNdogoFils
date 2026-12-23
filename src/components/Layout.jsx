@@ -1,0 +1,31 @@
+import { useEffect } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { useStore } from "../store.jsx";
+import { hm } from "../lib/format.js";
+
+const PAGES = [["/", "Accueil"], ["/journees", "Journées"], ["/articles", "Articles"], ["/caisse", "Caisse"], ["/achats", "Achats"], ["/ventes", "Ventes"], ["/detail", "Détail"], ["/dettes", "Dettes"], ["/stock", "Stock"], ["/cloture", "Clôture"]];
+
+export default function Layout() {
+  const { J, sync, syncMsg, retry, logout, msg, setMsg } = useStore();
+  const { pathname } = useLocation();
+  useEffect(() => { setMsg(null); window.scrollTo(0, 0); }, [pathname, setMsg]);
+  const status = sync === "saved" ? "☁️ Synchronisé" : sync === "saving" ? "⏳ Enregistrement…" : "⚠️ Non synchronisé : " + syncMsg;
+  return (
+    <>
+      <header className="top">
+        <div className="bar"><b>Gestion du magasin</b><button className="link" onClick={logout}>Déconnexion</button></div>
+        <nav>
+          {PAGES.map(([to, t]) => <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => (isActive ? "on" : "")}>{t}</NavLink>)}
+        </nav>
+        <div className={"day " + (J ? "open" : "closed")}>
+          <b>{J ? "● Journée ouverte depuis " + hm(J.o) : "○ Aucune journée ouverte"}</b>
+          <span className="mu">{status}{sync === "error" && <> <button className="link" onClick={retry}>Réessayer</button></>}</span>
+        </div>
+      </header>
+      <main>
+        {msg && <div className={"msg " + (msg.kind === "ok" ? "ok" : "")} role="alert">{msg.t}</div>}
+        <Outlet />
+      </main>
+    </>
+  );
+}
