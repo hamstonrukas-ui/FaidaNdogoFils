@@ -1,0 +1,52 @@
+import { HashRouter, Route, Routes } from "react-router-dom";
+import { configured } from "./lib/supabase.js";
+import { useStore } from "./store.jsx";
+import Layout from "./components/Layout.jsx";
+import Login from "./pages/Login.jsx";
+import Accueil from "./pages/Accueil.jsx";
+import Journees from "./pages/Journees.jsx";
+import Articles from "./pages/Articles.jsx";
+import Caisse from "./pages/Caisse.jsx";
+import Achats from "./pages/Achats.jsx";
+import Ventes from "./pages/Ventes.jsx";
+import Detail from "./pages/Detail.jsx";
+import Dettes from "./pages/Dettes.jsx";
+import Stock from "./pages/Stock.jsx";
+import Cloture from "./pages/Cloture.jsx";
+
+const Plain = ({ children }) => <main><h1>Gestion du magasin</h1>{children}</main>;
+
+export default function App() {
+  const { booting, user, ready, loadError, logout } = useStore();
+  if (!configured) return <Plain><div className="msg">Renseignez VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY (fichier .env ou variables GitHub), puis relancez la compilation.</div></Plain>;
+  if (booting) return <Plain><p className="mu">Chargement…</p></Plain>;
+  if (!user) return <Login />;
+  if (loadError) return (
+    <Plain>
+      <div className="msg" role="alert">Lecture impossible : {loadError}</div>
+      <p className="mu">Vérifiez que le fichier supabase.sql a bien été exécuté, puis réessayez.</p>
+      <button onClick={() => location.reload()}>Réessayer</button>
+      <button className="ghost" style={{ marginLeft: 8 }} onClick={logout}>Déconnexion</button>
+    </Plain>
+  );
+  if (!ready) return <Plain><p className="mu">Chargement des données…</p></Plain>;
+  return (
+    <HashRouter>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<Accueil />} />
+          <Route path="journees" element={<Journees />} />
+          <Route path="journees/:id" element={<Journees />} />
+          <Route path="articles" element={<Articles />} />
+          <Route path="caisse" element={<Caisse />} />
+          <Route path="achats" element={<Achats />} />
+          <Route path="ventes" element={<Ventes />} />
+          <Route path="detail" element={<Detail />} />
+          <Route path="dettes" element={<Dettes />} />
+          <Route path="stock" element={<Stock />} />
+          <Route path="cloture" element={<Cloture />} />
+        </Route>
+      </Routes>
+    </HashRouter>
+  );
+}
