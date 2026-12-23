@@ -7,6 +7,18 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>Activez JavaScript pour utiliser l’application.</noscript>
+    <script>
+      // Si le site n'a pas été compilé ou plante au démarrage, on affiche la raison au lieu d'une page blanche
+      window.addEventListener("error", function (e) {
+        var r = document.getElementById("root");
+        if (!r || r.firstChild) return;
+        var t = e.target && e.target.src
+          ? "Le fichier principal n’a pas pu être chargé : le site n’a probablement pas été compilé. Vérifiez les réglages de build de l’hébergeur (commande « npm run build », dossier « dist »)."
+          : "Erreur au démarrage : " + String(e.message).replace(/</g, "&lt;");
+        r.innerHTML = '<p style="font-family:sans-serif;padding:16px;color:#b3261e">' + t + "</p>";
+      }, true);
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
