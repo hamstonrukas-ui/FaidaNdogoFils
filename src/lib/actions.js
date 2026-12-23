@@ -1,0 +1,158 @@
+// Règles de gestion. Chaque action a deux parties :
+//  - check...(...) : vérifie et renvoie un message d'erreur (ou null)
+//  - apply...(n, ...) : modifie la copie des données "n"
+import { calc, dayStats, stockOf } from "./data.js";
+import { fm, qf, uid } from "./format.js";
+
+const NO_DAY = "Commencez d’abord la journée.";
+const LOCKED = "Cette écriture appartient à une journée clôturée : elle ne peut plus être modifiée.";
+
+/* ----- Articles ----- */
+export function checkArticle(S, f) {
+  if (!f.n.trim()) return "Écrivez le nom de l’article.";
+  if (S.articles.some((a) => a.n.toLowerCase() === f.n.trim().toLowerCase())) return "Cet article existe déjà.";
+  return null;
+}
+export const applyArticle = (n, f) => n.articles.push({ id: uid(), n: f.n.trim(), u: f.u.trim() || "pièce", d: Date.now() });
+
+/* ----- Caisse ----- */
+export function checkCa(J, f) {
+  if (!J) return NO_DAY;
+  return parseFloat(f.m) > 0 ? null : "Entrez un montant supérieur à 0.";
+}
+export const applyCa = (n, J, f) => n.ca.push({ id: uid(), m: parseFloat(f.m), i: f.i.trim(), d: Date.now(), j: J.id });
+
+/* ----- Achats ----- */
+export function checkOp(c, J, f) {
+  if (!J) return NO_DAY;
+  const m = parseFloat(f.m);
+  if (!(m > 0)) return "Entrez un montant supérieur à 0.";
+  if (f.src === "caisse" && m > c.caisse + 1e-9) return `La caisse ne contient que ${fm(c.caisse)}. Réduisez le montant ou ajoutez d’abord de l’argent en caisse.`;
+  return null;
+}
+export const applyOp = (n, J, f) => n.ops.push({ id: uid(), m: parseFloat(f.m), src: f.src, i: f.i.trim(), status: "en cours", lines: [], d: Date.now(), j: J.id });
+
+export function cleanLines(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.a && !l.q && !l.c) continue;
+    const q = parseFloat(l.q), c = parseFloat(l.c);
+    if (!l.a || !(q > 0) || !(c >= 0)) return { error: `Ligne ${i + 1} : choisissez l’article, la quantité et le coût.` };
+    out.push({ a: l.a, q, c });
+  }
+  if (!out.length) return { error: "Ajoutez au moins un article reçu." };
+  return { lines: out };
+}
+export function checkRecv(S, c, J, op, lines) {
+  if (!J) return { error: NO_DAY };
+  const r = cleanLines(lines);
+  if (r.error) return r;
+  const real = r.lines.reduce((a, l) => a + l.c, 0);
+  if (op.src === "caisse" && c.caisse + op.m - real < 0) return { error: "Le coût réel dépasse l’argent disponible en caisse." };
+  return r;
+}
+export function applyRecv(n, opId, lines) {
+  const o = n.ops.find((x) => x.id === opId);
+  o.lines = lines; o.status = "terminée"; o.d2 = Date.now();
+}
+
+/* ----- Ventes ----- */
+export function checkVente(c, J, f) {
+  if (!J) return NO_DAY;
+  const q = parseFloat(f.q), p = parseFloat(f.p), st = stockOf(c, f.a).q;
+  if (!f.a) return "Choisissez un article en stock.";
+  if (!(q > 0) || !(p >= 0) || f.p === "") return "Entrez la quantité et le prix de vente.";
+  if (q > st + 1e-9) return `Stock insuffisant : il reste ${qf(st)}.`;
+  if (f.mode === "dette" && !f.client.trim()) return "Écrivez le nom du client qui doit l’argent.";
+  return null;
+}
+export function applyVente(n, J, f) {
+  const now = Date.now();
+  n.ventes.push({ id: uid(), a: f.a, q: parseFloat(f.q), p: parseFloat(f.p), d: now, dt: now, mode: f.mode, client: f.client.trim(), e: f.e || "", paid: f.mode !== "dette", j: J.id });
+}
+
+/* ----- Détail d'un article (vente en crochet) ----- */
+export function checkDetail(S, c, J, f) {
+  if (!J) return NO_DAY;
+  const q = parseFloat(f.q), q2 = parseFloat(f.q2), st = stockOf(c, f.a).q;
+  if (!f.a || !(q > 0) || !f.nom.trim() || !(q2 > 0)) return "Choisissez l’article, la quantité ouverte, le nom du nouvel article et la quantité obtenue.";
+  if (q > st + 1e-9) return `Stock insuffisant : il reste ${qf(st)}.`;
+  const t = S.articles.find((x) => x.n.toLowerCase() === f.nom.trim().toLowerCase());
+  if (t && t.id === f.a) return "Le nouvel article doit être différent de l’article ouvert.";
+  return null;
+}
+export function applyDetail(n, J, f) {
+  const nom = f.nom.trim();
+  let t = n.articles.find((x) => x.n.toLowerCase() === nom.toLowerCase());
+  if (!t) { t = { id: uid(), n: nom, u: f.u.trim() || "pièce", d: Date.now() }; n.articles.push(t); }
+  n.details.push({ id: uid(), a: f.a, q: parseFloat(f.q), to: t.id, q2: parseFloat(f.q2), d: Date.now(), j: J.id });
+}
+
+/* ----- Dettes ----- */
+export const checkPay = (J) => (J ? null : "Commencez d’abord la journée pour encaisser.");
+export function applyPay(n, id) {
+  const v = n.ventes.find((x) => x.id === id);
+  v.paid = true; v.pd = Date.now();
+}
+
+/* ----- Suppression ----- */
+export function checkDel(S, c, J, kind, id) {
+  if (kind === "op") {
+    const o = S.ops.find((e) => e.id === id);
+    return !o || o.status !== "en cours" ? LOCKED : null;
+  }
+  const L = kind === "ca" ? S.ca : kind === "vente" ? S.ventes : S.details;
+  const x = L.find((e) => e.id === id);
+  if (!x || !J || x.j !== J.id) return LOCKED;
+  if (kind === "ca" && c.caisse - x.m < 0) return "Impossible : la caisse deviendrait négative.";
+  if (kind === "vente" && c.caisse - (x.mode !== "dette" || x.paid ? x.q * x.p : 0) < 0) return "Impossible : la caisse deviendrait négative.";
+  return null;
+}
+export function applyDel(n, kind, id) {
+  const key = { op: "ops", ca: "ca", vente: "ventes", det: "details" }[kind];
+  n[key] = n[key].filter((e) => e.id !== id);
+}
+
+/* ----- Clôture de la journée ----- */
+export const initClo = () => ({ step: 1, cnt: {}, pr: {}, cash: "", note: "", chk: false });
+
+// Compare le stock physique compté avec celui du système : une baisse = vente non enregistrée
+export function cloCalc(S, c, clo) {
+  const nw = [], sur = [];
+  let tot = 0;
+  c.rows.forEach((r) => {
+    const e = r.q - parseFloat(clo.cnt[r.a.id]);
+    if (e > 1e-9) {
+      const lp = S.ventes.filter((v) => v.a === r.a.id && v.mode !== "perte").slice(-1)[0];
+      const raw = clo.pr[r.a.id] != null ? clo.pr[r.a.id] : lp ? String(lp.p) : "";
+      const p = parseFloat(raw);
+      nw.push({ r, id: r.a.id, q: e, p, raw });
+      tot += e * (p || 0);
+    } else if (e < -1e-9) sur.push({ r, q: -e });
+  });
+  return { nw, sur, exp: c.caisse + tot };
+}
+export function checkCloNext(c, clo) {
+  const m = c.rows.filter((r) => { const v = clo.cnt[r.a.id]; return v == null || v === "" || !(parseFloat(v) >= 0); }).length;
+  return m ? `Comptez les ${m} article(s) restant(s) : chaque article doit avoir un stock physique (0 si vide).` : null;
+}
+export function checkCloCheck(k, clo) {
+  if (clo.cash === "" || !(parseFloat(clo.cash) >= 0)) return "Entrez l’argent physique compté en caisse.";
+  if (k.nw.some((x) => !(x.p >= 0))) return "Entrez le prix de vente de chaque article vendu.";
+  return null;
+}
+export function checkSeal(J, k, clo) {
+  if (!J) return "Aucune journée ouverte.";
+  return checkCloCheck(k, clo) || (clo.note.trim() ? null : "Écrivez la conclusion de la journée.");
+}
+export function applySeal(n, J, k, clo) {
+  const cash = parseFloat(clo.cash), b = Date.now();
+  let i = 0;
+  k.nw.forEach((x) => n.ventes.push({ id: uid(), a: x.id, q: x.q, p: x.p, d: b + i++, dt: b, mode: "cash", paid: true, client: "Clôture", j: J.id }));
+  const exp = calc(n).caisse, ec = cash - exp;
+  if (Math.abs(ec) >= 0.005) n.ca.push({ id: uid(), m: ec, i: "Écart de clôture", adj: true, d: b + i++, j: J.id });
+  const Jn = n.journees.find((j) => j.id === J.id), s = dayStats(n, Jn, calc(n)), st = {};
+  Object.keys(clo.cnt).forEach((a) => (st[a] = parseFloat(clo.cnt[a])));
+  Object.assign(Jn, { f: b + i + 1, tot: s.tot, ach: s.ach, ben: s.ben, exp, cash, ec, note: clo.note.trim(), stock: st });
+}
