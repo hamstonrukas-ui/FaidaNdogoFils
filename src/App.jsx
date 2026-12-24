@@ -1,5 +1,5 @@
 import { HashRouter, Route, Routes } from "react-router-dom";
-import { configured } from "./lib/supabase.js";
+import { configError, configured, sb } from "./lib/supabase.js";
 import { useStore } from "./store.jsx";
 import Layout from "./components/Layout.jsx";
 import Login from "./pages/Login.jsx";
@@ -18,7 +18,12 @@ const Plain = ({ children }) => <main><h1>Gestion du magasin</h1>{children}</mai
 
 export default function App() {
   const { booting, user, ready, loadError, logout } = useStore();
-  if (!configured) return <Plain><div className="msg">Renseignez VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY (fichier .env ou variables GitHub), puis relancez la compilation.</div></Plain>;
+  if (!configured || !sb) return (
+    <Plain>
+      <div className="msg">Renseignez VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY dans les variables d’environnement de l’hébergeur (Vercel ou GitHub), puis relancez la compilation.</div>
+      {configError && <p className="mu">Détail : {configError}</p>}
+    </Plain>
+  );
   if (booting) return <Plain><p className="mu">Chargement…</p></Plain>;
   if (!user) return <Login />;
   if (loadError) return (
