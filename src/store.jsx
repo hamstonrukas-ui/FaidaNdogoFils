@@ -2,8 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { sb } from "./lib/supabase.js";
 import { calc, emptyS, openDay } from "./lib/data.js";
 import { loadAll, flushDiff } from "./lib/sync.js";
-import { uid } from "./lib/format.js";
-import { applyDel, checkDel } from "./lib/actions.js";
+import { applyDel, applyStart, checkDel, checkStart } from "./lib/actions.js";
 
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
@@ -83,8 +82,9 @@ export function StoreProvider({ children }) {
   const mutate = useCallback((fn) => { setMsg(null); setS((prev) => { const n = structuredClone(prev); fn(n); return n; }); }, []);
   const c = useMemo(() => calc(S), [S]);
   const J = useMemo(() => openDay(S), [S]);
+  const taux = S.params?.taux > 0 ? S.params.taux : 0;
 
-  const startDay = () => mutate((n) => { if (!openDay(n)) n.journees.push({ id: uid(), o: Date.now(), f: null, co: calc(n).caisse }); });
+  const startDay = (fo) => { const e = checkStart(c, fo); if (e) return notify(e); mutate((n) => applyStart(n, fo)); };
   const del = (kind, id) => { const e = checkDel(S, c, J, kind, id); if (e) return notify(e); mutate((n) => applyDel(n, kind, id)); };
   const signIn = async (email, password) => (await sb.auth.signInWithPassword({ email, password })).error?.message ?? null;
   const signUp = async (email, password) => {
@@ -94,6 +94,6 @@ export function StoreProvider({ children }) {
   };
   const logout = () => sb.auth.signOut();
 
-  const value = { user, booting, ready, loadError, S, c, J, mutate, notify, msg, setMsg, sync, syncMsg, retry: runFlush, clo, setClo, startDay, del, signIn, signUp, logout };
+  const value = { taux, user, booting, ready, loadError, S, c, J, mutate, notify, msg, setMsg, sync, syncMsg, retry: runFlush, clo, setClo, startDay, del, signIn, signUp, logout };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
