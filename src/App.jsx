@@ -13,6 +13,7 @@ import Detail from "./pages/Detail.jsx";
 import Dettes from "./pages/Dettes.jsx";
 import Stock from "./pages/Stock.jsx";
 import Cloture from "./pages/Cloture.jsx";
+import Parametres from "./pages/Parametres.jsx";
 
 const Plain = ({ children }) => <main><h1>Gestion du magasin</h1>{children}</main>;
 
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="dettes" element={<Dettes />} />
           <Route path="stock" element={<Stock />} />
           <Route path="cloture" element={<Cloture />} />
+          <Route path="parametres" element={<Parametres />} />
         </Route>
       </Routes>
     </HashRouter>
