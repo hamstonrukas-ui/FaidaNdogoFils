@@ -20,28 +20,29 @@ function Detail({ j }) {
       <h1>{dl(j.o)}</h1>
       <p className="mu">{open ? "Ouverte depuis " + hm(j.o) : "Ouverte à " + hm(j.o) + " · clôturée à " + hm(j.f)}</p>
       <div className="grid">
-        <Kpi label="Caisse à l’ouverture" value={fm(j.co)} />
-        <Kpi label="Ventes" value={fm(s.tot)} />
-        <Kpi label="Bénéfice" value={fm(s.ben)} />
-        <Kpi label="Achats" value={fm(s.ach)} />
+        <Kpi label="Caisse à l’ouverture" amount={j.co} />
+        {j.fo != null && <Kpi label="Fond de change" amount={j.fo} />}
+        <Kpi label="Ventes" amount={s.tot} />
+        <Kpi label="Bénéfice" amount={s.ben} />
+        <Kpi label="Achats" amount={s.ach} />
       </div>
       {!open && (
         <>
           <h2>Clôture</h2>
           <div className="card">
-            <Li a="Attendu en caisse" b={fm(j.exp)} />
-            <Li a="Compté" b={fm(j.cash)} />
+            <Li a={j.fo != null ? "Attendu dans le tiroir" : "Recette attendue"} amount={j.exp} />
+            <Li a={j.fo != null ? "Compté dans le tiroir (retourné en caisse)" : "Recette comptée"} amount={j.cash} />
             <Li a="Écart" b={Math.abs(j.ec) < 0.005 ? "Aucun" : (j.ec < 0 ? "Manquant " : "Surplus ") + fm(Math.abs(j.ec))} cls={j.ec < -0.005 ? "z" : ""} />
             <p style={{ margin: "10px 0 0" }}>{j.note}</p>
           </div>
         </>
       )}
       <h2>Ventes</h2>
-      {s.vs.length ? <div className="card">{s.vs.map((v) => <Li key={v.id} a={<>{art(S, v.a)?.n ?? "?"} × {qf(v.q)} <span className="mu">{mode(v)}</span></>} b={fm(v.q * v.p)} />)}</div> : <p className="mu">Aucune vente.</p>}
+      {s.vs.length ? <div className="card">{s.vs.map((v) => <Li key={v.id} a={<>{art(S, v.a)?.n ?? "?"} × {qf(v.q)} <span className="mu">{mode(v)}</span></>} amount={v.q * v.p} />)}</div> : <p className="mu">Aucune vente.</p>}
       <h2>Achats</h2>
-      {s.ops.length ? <div className="card">{s.ops.map((o) => <Li key={o.id} a={<>{o.i || "Achat"} <span className="mu">{o.src === "apport" ? "apport externe" : "caisse"} · {o.status}</span></>} b={fm(o.m)} />)}</div> : <p className="mu">Aucun achat.</p>}
+      {s.ops.length ? <div className="card">{s.ops.map((o) => <Li key={o.id} a={<>{o.i || "Achat"} <span className="mu">{o.src === "apport" ? "apport externe" : "caisse"} · {o.status}</span></>} amount={o.m} />)}</div> : <p className="mu">Aucun achat.</p>}
       <h2>Mouvements de caisse</h2>
-      {s.mv.length ? <div className="card">{s.mv.map((x) => <Li key={x.id} a={x.i || "Entrée"} b={(x.m < 0 ? "− " : "+ ") + fm(Math.abs(x.m))} />)}</div> : <p className="mu">Aucun mouvement.</p>}
+      {s.mv.length ? <div className="card">{s.mv.map((x) => <Li key={x.id} a={x.i || "Entrée"} amount={x.m} signed />)}</div> : <p className="mu">Aucun mouvement.</p>}
       {!open && j.stock && Object.keys(j.stock).length > 0 && (
         <>
           <h2>Stock compté à la clôture</h2>
