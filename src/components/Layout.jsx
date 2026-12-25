@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useStore } from "../store.jsx";
 import { hm } from "../lib/format.js";
 
-const PAGES = [["/", "Accueil"], ["/journees", "Journées"], ["/articles", "Articles"], ["/caisse", "Caisse"], ["/achats", "Achats"], ["/ventes", "Ventes"], ["/detail", "Détail"], ["/dettes", "Dettes"], ["/stock", "Stock"], ["/cloture", "Clôture"]];
+const PAGES = [["/", "Accueil"], ["/journees", "Journées"], ["/articles", "Articles"], ["/caisse", "Caisse"], ["/achats", "Achats"], ["/ventes", "Ventes"], ["/detail", "Détail"], ["/dettes", "Dettes"], ["/stock", "Stock"], ["/cloture", "Clôture"], ["/parametres", "Paramètres"]];
 
 export default function Layout() {
   const { J, sync, syncMsg, retry, logout, msg, setMsg } = useStore();
