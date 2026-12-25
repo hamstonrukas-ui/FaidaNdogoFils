@@ -30,7 +30,7 @@ export default function App() {
   if (loadError) return (
     <Plain>
       <div className="msg" role="alert">Lecture impossible : {loadError}</div>
-      <p className="mu">Vérifiez que le fichier supabase.sql a bien été exécuté, puis réessayez.</p>
+      {!loadError.startsWith("Pas de connexion") && <p className="mu">Vérifiez que le fichier supabase.sql a bien été exécuté, puis réessayez.</p>}
       <button onClick={() => location.reload()}>Réessayer</button>
       <button className="ghost" style={{ marginLeft: 8 }} onClick={logout}>Déconnexion</button>
     </Plain>
