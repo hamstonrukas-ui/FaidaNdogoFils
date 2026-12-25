@@ -90,7 +90,8 @@ async function bulk(arr, n, fn) {
   }
 }
 
-export async function flushDiff(sb, snap, S) {
+// Compare l'état de l'application avec la dernière version enregistrée : lignes à ajouter, modifier, supprimer
+export function diffRows(snap, S) {
   const cur = index(toRows(S)), ups = {}, dels = {}, log = [];
   ORDER.forEach((t) => {
     ups[t] = []; dels[t] = [];
@@ -103,6 +104,12 @@ export async function flushDiff(sb, snap, S) {
       if (!cur[t][k]) { dels[t].push(snap[t][k]); log.push({ table_name: t, action: "suppression", ligne_id: k, donnees: snap[t][k] }); }
     });
   });
+  return { cur, ups, dels, log };
+}
+export const countPending = (snap, S) => (snap ? diffRows(snap, S).log.length : 0);
+
+export async function flushDiff(sb, snap, S) {
+  const { cur, ups, dels, log } = diffRows(snap, S);
   if (!log.length) return { snap: cur, logError: "" };
   for (const t of ORDER) {
     await bulk(ups[t], 500, async (rows) => (await sb.from(TBL(t)).upsert(rows, { onConflict: KEYS[t].join(",") })).error);
@@ -124,4 +131,3 @@ export async function flushDiff(sb, snap, S) {
 }
 
 export { emptyS };
- 
