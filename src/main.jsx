@@ -29,3 +29,8 @@ ReactDOM.createRoot(document.getElementById("root")).render(
     </Boundary>
   </React.StrictMode>
 );
+
+// Garde les fichiers de l'application sur l'appareil pour pouvoir l'ouvrir sans connexion
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+}
