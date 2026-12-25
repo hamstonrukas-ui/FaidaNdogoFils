@@ -1,6 +1,7 @@
-import {emptyS,calc,openDay,stockOf,dayStats} from "../src/lib/data.js";
+import {emptyS,calc,openDay,stockOf,dayStats,recetteJour,tiroirJour} from "../src/lib/data.js";
 import {toRows,index,loadAll,flushDiff} from "../src/lib/sync.js";
 import * as A from "../src/lib/actions.js";
+import {toFcStr,fm,usdText} from "../src/lib/format.js";
 let S=emptyS(),fails=0;
 const ok=(c,t)=>{console.log((c?"OK   ":"ECHEC ")+t);if(!c)fails++};
 const mutate=fn=>{S=structuredClone(S);fn(S)};
@@ -29,6 +30,7 @@ let r=A.checkRecv(S,C(),J(),S.ops[0],[{a:riz,q:"10",c:"100"}]);ok(!r.error,"réc
 mutate(n=>A.applyRecv(n,S.ops[0].id,r.lines));ok(stockOf(C(),riz).q===10&&C().sv===100,"stock 10 valant 100");
 const v1={a:riz,q:"4",p:"12",mode:"cash",client:"",e:""};ok(A.checkVente(C(),J(),v1)==null,"vente acceptée");
 mutate(n=>A.applyVente(n,J(),v1));ok(C().caisse===48&&C().tp===8&&stockOf(C(),riz).q===6,"vente : caisse 48, bénéfice 8, stock 6");
+ok(C().caIn+C().tp===108,"chiffre d'affaires = argent ajouté 100 + bénéfices 8 = 108");
 ok(A.checkVente(C(),J(),{...v1,q:"50"})!=null,"vente refusée si stock insuffisant");
 mutate(n=>A.applyOp(n,J(),{src:"caisse",m:"45",i:"B"}));r=A.checkRecv(S,C(),J(),S.ops[1],[{a:riz,q:"5",c:"45"}]);mutate(n=>A.applyRecv(n,S.ops[1].id,r.lines));
 ok(Math.abs(C().caisse-3)<1e-9,"caisse 3");
@@ -39,21 +41,37 @@ mutate(n=>A.applyDetail(n,J(),d1));ok(S.articles.length===3&&stockOf(C(),S.artic
 // clôture
 let clo=A.initClo();clo.cnt={[riz]:"2",[spa]:"0",[S.articles[2].id]:"20"};
 ok(A.checkCloNext(C(),clo)==null,"comptage complet");ok(A.checkCloNext(C(),A.initClo())!=null,"comptage incomplet refusé");
-let k=A.cloCalc(S,C(),clo);ok(k.nw.length===1&&Math.abs(k.nw[0].q-1)<1e-9&&k.nw[0].p===12,"1 vente oubliée détectée, prix proposé 12");
-clo={...clo,cash:"10"};ok(A.checkSeal(J(),k,clo)!=null,"clôture refusée sans conclusion");
+let k=A.cloCalc(S,C(),clo,J());ok(k.nw.length===1&&Math.abs(k.nw[0].q-1)<1e-9&&k.nw[0].p===12,"1 vente oubliée détectée, prix proposé 12");
+ok(k.base.ventes===48&&k.exp===60&&C().caisse===3,"recette attendue 60 (ventes 48 + oubliée 12), sans le fond de caisse ni les achats (caisse totale "+C().caisse+")");
+clo={...clo,cash:"55"};ok(A.checkSeal(J(),k,clo)!=null,"clôture refusée sans conclusion");
 clo={...clo,note:"Test"};ok(A.checkSeal(J(),k,clo)==null,"clôture acceptée");
 mutate(n=>A.applySeal(n,J(),k,clo));const J0=S.journees[0];
-ok(!openDay(S)&&J0.f>0&&Math.abs(J0.exp-15)<1e-9&&Math.abs(J0.ec+5)<1e-9&&Math.abs(C().caisse-10)<1e-9,"journée clôturée : attendu "+J0.exp+", compté "+J0.cash+", écart "+J0.ec+", caisse "+C().caisse);
+ok(!openDay(S)&&J0.f>0&&Math.abs(J0.exp-60)<1e-9&&Math.abs(J0.ec+5)<1e-9&&Math.abs(C().caisse-10)<1e-9,"journée clôturée : attendu "+J0.exp+", compté "+J0.cash+", écart "+J0.ec+", caisse "+C().caisse);
 const vid=S.ventes[0].id;ok(A.checkDel(S,C(),J(),"vente",vid)!=null,"vente d'une journée clôturée non supprimable");
 // journée 2 : encaisser la dette, supprimer une vente du jour
-mutate(n=>n.journees.push({id:"j2",o:Date.now()+10,f:null,co:calc(n).caisse}));
-const dv=S.ventes.find(v=>v.mode==="dette").id;const c0=C().caisse;mutate(n=>A.applyPay(n,dv));ok(Math.abs(C().caisse-c0-84)<1e-9,"dette encaissée +84 $");
+ok(A.checkStart(C(),"50")!=null&&A.checkStart(C(),"-1")!=null&&A.checkStart(C(),"5")==null&&A.checkStart(C(),"")==null,"fond de change : trop grand ou négatif refusé, valide accepté");
+const cBefore=C().caisse;mutate(n=>A.applyStart(n,"5"));
+ok(J().fo===5&&Math.abs(C().caisse-(cBefore-5))<1e-9,"le fond de change (5) sort de la caisse : "+cBefore+" → "+C().caisse);
+const dv=S.ventes.find(v=>v.mode==="dette").id;const c0=C().caisse;mutate(n=>A.applyPay(n,dv));ok(Math.abs(C().caisse-c0)<1e-9&&tiroirJour(S,J())===89,"dette encaissée : les 84 entrent dans le tiroir (5 + 84 = 89), pas encore en caisse");
+ok(recetteJour(S,J()).dettes===84&&recetteJour(S,J()).total===84,"la dette encaissée compte dans la recette du jour suivant");
 mutate(n=>A.applyCa(n,J(),{m:"20",i:"x"}));const cid=S.ca[S.ca.length-1].id;ok(A.checkDel(S,C(),J(),"ca",cid)==null,"entrée du jour supprimable");
 mutate(n=>A.applyDel(n,"ca",cid));ok(!S.ca.some(x=>x.id===cid),"entrée supprimée");
+// devises
+ok(A.checkRate("")!=null&&A.checkRate("0")!=null&&A.checkRate("2800")==null,"taux invalide refusé, taux valide accepté");
+mutate(n=>A.applyRate(n,"2800"));ok(S.params.taux===2800&&!!S.params.id,"taux enregistré");
+ok(toFcStr("10","USD",2800)==="28000"&&toFcStr("500","FC",2800)==="500"&&toFcStr("","USD",2800)==="","saisie en USD convertie en FC");
+ok(fm(12500).endsWith(" FC")&&usdText(28000,2800).startsWith("10,00"),"affichage FC principal, USD calculé ("+fm(12500)+" / "+usdText(28000,2800)+")");
+// clôture du jour 2 : tout l'argent compté dans le tiroir retourne directement en caisse
+let clo2=A.initClo();C().rows.forEach(r=>{clo2.cnt[r.a.id]=String(r.q)});
+let k2=A.cloCalc(S,C(),clo2,J());ok(k2.exp===89&&k2.fo===5&&k2.nw.length===0,"tiroir attendu 89 = fond 5 + dette encaissée 84 (reçu : "+k2.exp+")");
+clo2={...clo2,cash:"87",note:"ok"};ok(A.checkSeal(J(),k2,clo2)==null,"clôture avec tiroir acceptée");
+mutate(n=>A.applySeal(n,J(),k2,clo2));
+ok(!openDay(S)&&S.journees[1].ec===-2&&Math.abs(C().caisse-(c0+87))<1e-9&&!S.ca.some(x=>x.adj&&x.j===S.journees[1].id),"clôture : les 87 comptés retournent directement en caisse ("+C().caisse+"), écart -2 sans ajustement");
 // synchronisation
 const res=await save();console.log("tables :",Object.keys(DB).map(t=>t+"="+DB[t].length).join(" "),res.logError||"");
 const before=JSON.stringify(toRows(S));
 const L=await loadAll(sb);ok(JSON.stringify(toRows(L.S))===before,"aller-retour Supabase identique");
 ok(L.S.journees.length===2&&L.S.ventes.every(v=>v.j),"journées et liens rechargés");
+ok(L.S.params.taux===2800&&L.S.params.id===S.params.id,"taux de change rechargé");
 const st=dayStats(L.S,L.S.journees[0],calc(L.S));ok(st.tot>0,"statistiques d'une journée clôturée");
 console.log(fails?fails+" échec(s)":"tous les tests passent");
