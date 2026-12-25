@@ -2,9 +2,9 @@
 // enregistrée, puis on envoie seulement les lignes ajoutées, modifiées ou supprimées (et on les note au journal).
 import { emptyS } from "./data.js";
 
-export const ORDER = ["articles", "journees", "caisse_mouvements", "operations", "operation_lignes", "ventes", "details", "journee_lignes"];
-const KEYS = { articles: ["id"], journees: ["id"], caisse_mouvements: ["id"], operations: ["id"], operation_lignes: ["operation_id", "rang"], ventes: ["id"], details: ["id"], journee_lignes: ["journee_id", "article_id"] };
-const ORD = { articles: ["cree_le", "id"], journees: ["ouvert_le", "id"], caisse_mouvements: ["cree_le", "id"], operations: ["cree_le", "id"], operation_lignes: ["operation_id", "rang"], ventes: ["cree_le", "id"], details: ["cree_le", "id"], journee_lignes: ["journee_id", "article_id"] };
+export const ORDER = ["articles", "journees", "caisse_mouvements", "operations", "operation_lignes", "ventes", "details", "journee_lignes", "parametres"];
+const KEYS = { articles: ["id"], journees: ["id"], caisse_mouvements: ["id"], operations: ["id"], operation_lignes: ["operation_id", "rang"], ventes: ["id"], details: ["id"], journee_lignes: ["journee_id", "article_id"], parametres: ["id"] };
+const ORD = { articles: ["cree_le", "id"], journees: ["ouvert_le", "id"], caisse_mouvements: ["cree_le", "id"], operations: ["cree_le", "id"], operation_lignes: ["operation_id", "rang"], ventes: ["cree_le", "id"], details: ["cree_le", "id"], journee_lignes: ["journee_id", "article_id"], parametres: ["maj_le", "id"] };
 
 // Les tables de l'application commencent par "mg_" pour ne jamais entrer en conflit avec d'autres tables du projet
 const TBL = (t) => "mg_" + t;
@@ -18,7 +18,7 @@ export function toRows(D) {
   ORDER.forEach((t) => (T[t] = []));
   D.articles.forEach((a, i) => T.articles.push({ id: a.id, nom: a.n, unite: a.u || "pièce", cree_le: iso(a.d || i + 1) }));
   D.journees.forEach((j) => {
-    T.journees.push({ id: j.id, ouvert_le: iso(j.o), ferme_le: j.f ? iso(j.f) : null, caisse_ouverture: R(j.co), total_ventes: N(j.tot), achats: N(j.ach), benefice: N(j.ben), attendu: N(j.exp), compte: N(j.cash), ecart: N(j.ec), conclusion: j.note || "" });
+    T.journees.push({ id: j.id, ouvert_le: iso(j.o), ferme_le: j.f ? iso(j.f) : null, caisse_ouverture: R(j.co), fond_change: N(j.fo), total_ventes: N(j.tot), achats: N(j.ach), benefice: N(j.ben), attendu: N(j.exp), compte: N(j.cash), ecart: N(j.ec), conclusion: j.note || "" });
     Object.keys(j.stock || {}).forEach((a) => T.journee_lignes.push({ journee_id: j.id, article_id: a, quantite: R(j.stock[a]) }));
   });
   D.ca.forEach((x) => T.caisse_mouvements.push({ id: x.id, journee_id: x.j || null, montant: R(x.m), infos: x.i || "", ajustement: !!x.adj, cree_le: iso(x.d) }));
@@ -28,6 +28,7 @@ export function toRows(D) {
   });
   D.ventes.forEach((v) => T.ventes.push({ id: v.id, journee_id: v.j || null, article_id: v.a, quantite: R(v.q), prix_unitaire: R(v.p), mode: v.mode || "cash", client: v.client || "", echeance: v.e || null, paye: v.mode === "dette" ? !!v.paid : true, paye_le: v.pd ? iso(v.pd) : null, date_vente: iso(v.dt || v.d), cree_le: iso(v.d) }));
   D.details.forEach((d) => T.details.push({ id: d.id, journee_id: d.j || null, article_source: d.a, quantite: R(d.q), article_cible: d.to, quantite_obtenue: R(d.q2), cree_le: iso(d.d) }));
+  if (D.params && D.params.taux > 0) T.parametres.push({ id: D.params.id, taux: R(D.params.taux), maj_le: iso(D.params.d || Date.now()) });
   return T;
 }
 
@@ -40,6 +41,7 @@ export function fromRows(T) {
     articles: T.articles.map((a) => ({ id: a.id, n: a.nom, u: a.unite, d: ms(a.cree_le) })),
     journees: T.journees.map((j) => {
       const o = { id: j.id, o: ms(j.ouvert_le), f: j.ferme_le ? ms(j.ferme_le) : null, co: Number(j.caisse_ouverture) };
+      if (j.fond_change != null) o.fo = Number(j.fond_change);
       if (j.ferme_le) Object.assign(o, { tot: nz(j.total_ventes), ach: nz(j.achats), ben: nz(j.benefice), exp: nz(j.attendu), cash: nz(j.compte), ec: nz(j.ecart), note: j.conclusion || "", stock: sk[j.id] || {} });
       return o;
     }),
@@ -51,6 +53,7 @@ export function fromRows(T) {
     }),
     ventes: T.ventes.map((v) => { const r = tag({ id: v.id, a: v.article_id, q: Number(v.quantite), p: Number(v.prix_unitaire), d: ms(v.cree_le), dt: ms(v.date_vente), mode: v.mode, client: v.client || "", e: v.echeance || "", paid: !!v.paye }, v); if (v.paye_le) r.pd = ms(v.paye_le); return r; }),
     details: T.details.map((d) => tag({ id: d.id, a: d.article_source, q: Number(d.quantite), to: d.article_cible, q2: Number(d.quantite_obtenue), d: ms(d.cree_le) }, d)),
+    params: (() => { const p = T.parametres[T.parametres.length - 1]; return p ? { id: p.id, taux: Number(p.taux), d: ms(p.maj_le) } : { id: null, taux: null, d: null }; })(),
   };
 }
 
@@ -121,3 +124,4 @@ export async function flushDiff(sb, snap, S) {
 }
 
 export { emptyS };
+ 
