@@ -1,11 +1,14 @@
 import { Link } from "react-router-dom";
+import { useState } from "react";
 import { useStore } from "../store.jsx";
+import { CurSelect, Li, Money, StartDayForm } from "../components/ui.jsx";
 import { lastClosed, dayStats } from "../lib/data.js";
-import { dl, fm, hm, qf } from "../lib/format.js";
+import { dl, fm, hm, qf, toFcStr } from "../lib/format.js";
 import { applySeal, checkCloCheck, checkCloNext, checkSeal, cloCalc, initClo } from "../lib/actions.js";
 
 export default function Cloture() {
-  const { S, c, J, clo: stored, setClo, startDay, mutate, notify } = useStore();
+  const { S, c, J, taux, clo: stored, setClo, mutate, notify } = useStore();
+  const [cashCur, setCashCur] = useState("FC");
   const clo = stored || initClo();
   const set = (p) => setClo((prev) => ({ ...(prev || initClo()), ...p }));
 
@@ -15,7 +18,7 @@ export default function Cloture() {
       <div className="card">
         <b>Aucune journée à clôturer</b>
         <p className="mu">La journée est déjà clôturée, ou n’a pas été commencée.</p>
-        <button onClick={startDay}>Commencer une nouvelle journée</button>
+        <StartDayForm />
       </div>
       <p><Link to="/journees">Voir les journées</Link></p>
     </>
@@ -45,16 +48,17 @@ export default function Cloture() {
     );
   }
 
-  const k = cloCalc(S, c, clo), s = dayStats(S, J, c);
-  const check = () => { const e = checkCloCheck(k, clo); if (e) return notify(e); set({ chk: true }); };
+  const k = cloCalc(S, c, clo, J), s = dayStats(S, J, c), drawer = J.fo != null;
+  const cloFc = { ...clo, cash: toFcStr(clo.cash, cashCur, taux) }; // l'argent compté est converti en FC
+  const check = () => { const e = checkCloCheck(k, cloFc); if (e) return notify(e); set({ chk: true }); };
   const seal = () => {
-    const e = checkSeal(J, k, clo);
+    const e = checkSeal(J, k, cloFc);
     if (e) return notify(e);
-    mutate((n) => applySeal(n, J, k, clo));
+    mutate((n) => applySeal(n, J, k, cloFc));
     setClo(null);
-    notify("Journée clôturée. Bonne soirée !", "ok");
+    notify(drawer ? "Journée clôturée. L’argent du tiroir est retourné en caisse." : "Journée clôturée. Bonne soirée !", "ok");
   };
-  const ec = (parseFloat(clo.cash) || 0) - k.exp, ok = Math.abs(ec) < 0.005;
+  const ec = (parseFloat(cloFc.cash) || 0) - k.exp, ok = Math.abs(ec) < 0.005;
   const col = ok ? "var(--ok)" : ec < 0 ? "var(--rd)" : "var(--gd)";
   return (
     <>
@@ -66,7 +70,7 @@ export default function Cloture() {
           {k.nw.map((x) => (
             <div style={{ marginTop: 10 }} key={x.id}>
               <div className="row"><span>{x.r.a.n}</span><span className="mu">vendu {qf(x.q)}</span></div>
-              <input type="number" inputMode="decimal" step="0.01" placeholder="Prix de vente unitaire ($)" value={x.raw}
+              <input type="number" inputMode="decimal" step="0.01" placeholder="Prix de vente unitaire (FC)" value={x.raw}
                 onChange={(e) => { const v = e.target.value; setClo((prev) => { const p = prev || initClo(); return { ...p, chk: false, pr: { ...p.pr, [x.id]: v } }; }); }} />
             </div>
           ))}
@@ -74,8 +78,14 @@ export default function Cloture() {
       ) : <div className="card mu">Aucune vente oubliée : le stock physique correspond au système.</div>}
       {k.sur.length > 0 && <div className="msg warn"><b>Stock physique supérieur au système :</b> {k.sur.map((x) => `${x.r.a.n} (+${qf(x.q)})`).join(", ")}. Un achat n’a peut-être pas été saisi : à investiguer.</div>}
       <div className="card">
-        <div className="row"><span>Attendu en caisse</span><b className="num">{fm(k.exp)}</b></div>
-        <label>Argent physique compté ($)</label>
+        {drawer && <Li a="Fond de change" amount={k.fo} />}
+        <Li a="Ventes encaissées du jour" amount={k.base.ventes} />
+        {k.nwTot > 0 && <Li a="Ventes oubliées retrouvées" amount={k.nwTot} />}
+        {k.base.dettes > 0 && <Li a="Dettes encaissées aujourd’hui" amount={k.base.dettes} />}
+        <div className="row li"><b>{drawer ? "Attendu dans le tiroir" : "Recette attendue"}</b><b className="num"><Money v={k.exp} /></b></div>
+        <div className="mu">{drawer ? "Comptez tout l’argent du tiroir. Il retourne directement en caisse à la clôture." : "Le fond de caisse et les achats ne sont pas comptés ici : comptez seulement l’argent des ventes du jour."}</div>
+        <CurSelect cur={cashCur} setCur={setCashCur} />
+        <label>{drawer ? "Argent compté dans le tiroir" : "Recette du jour comptée"} ({cashCur})</label>
         <input type="number" inputMode="decimal" step="0.01" value={clo.cash} onChange={(e) => set({ cash: e.target.value, chk: false })} />
         <button onClick={check}>Vérifier la caisse</button>
         <button className="ghost" style={{ marginLeft: 8 }} onClick={() => set({ step: 1 })}>Retour au comptage</button>
