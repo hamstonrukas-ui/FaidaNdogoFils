@@ -6,10 +6,15 @@ import { hm } from "../lib/format.js";
 const PAGES = [["/", "Accueil"], ["/journees", "Journées"], ["/articles", "Articles"], ["/caisse", "Caisse"], ["/achats", "Achats"], ["/ventes", "Ventes"], ["/detail", "Détail"], ["/dettes", "Dettes"], ["/stock", "Stock"], ["/cloture", "Clôture"], ["/parametres", "Paramètres"]];
 
 export default function Layout() {
-  const { J, sync, syncMsg, retry, logout, msg, setMsg } = useStore();
+  const { J, sync, syncMsg, retry, logout, msg, setMsg, online, pending } = useStore();
   const { pathname } = useLocation();
   useEffect(() => { setMsg(null); window.scrollTo(0, 0); }, [pathname, setMsg]);
-  const status = sync === "saved" ? "☁️ Synchronisé" : sync === "saving" ? "⏳ Enregistrement…" : "⚠️ Non synchronisé : " + syncMsg;
+  const wait = pending ? ` · ${pending} modification(s) en attente` : "";
+  let status = "☁️ Synchronisé", alert = false;
+  if (!online) { status = "📴 Hors ligne" + wait; alert = true; }
+  else if (sync === "saving") status = "⏳ Enregistrement…";
+  else if (sync === "offline") { status = "📶 Connexion faible" + wait; alert = true; }
+  else if (sync === "error") { status = "⚠️ Non synchronisé : " + syncMsg; alert = true; }
   return (
     <>
       <header className="top">
@@ -19,10 +24,11 @@ export default function Layout() {
         </nav>
         <div className={"day " + (J ? "open" : "closed")}>
           <b>{J ? "● Journée ouverte depuis " + hm(J.o) : "○ Aucune journée ouverte"}</b>
-          <span className="mu">{status}{sync === "error" && <> <button className="link" onClick={retry}>Réessayer</button></>}</span>
+          <span className={"mu " + (alert ? "st-off" : "")}>{status}{online && (sync === "error" || sync === "offline") && <> <button className="link" onClick={retry}>Réessayer</button></>}</span>
         </div>
       </header>
       <main>
+        {!online && <div className="msg warn">Mode hors ligne : vous pouvez continuer à travailler. Tout sera envoyé automatiquement dès que la connexion reviendra.</div>}
         {msg && <div className={"msg " + (msg.kind === "ok" ? "ok" : "")} role="alert">{msg.t}</div>}
         <Outlet />
       </main>
