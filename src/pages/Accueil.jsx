@@ -1,31 +1,34 @@
 import { Link } from "react-router-dom";
 import { useStore } from "../store.jsx";
-import { Kpi, StaleBanner } from "../components/ui.jsx";
-import { dayStats, dueCount } from "../lib/data.js";
+import { Kpi, StaleBanner, StartDayForm } from "../components/ui.jsx";
+import { dayStats, dueCount, tiroirJour } from "../lib/data.js";
 import { dl, fm, hm } from "../lib/format.js";
 
-const TILES = [["/ventes", "Ventes", "Vendre un article"], ["/achats", "Achats", "Acheter de la marchandise"], ["/caisse", "Caisse", "Argent en caisse"], ["/detail", "Détail", "Ouvrir un carton"], ["/dettes", "Dettes", "Clients à relancer"], ["/stock", "Stock", "Quantités et lots"], ["/articles", "Articles", "Créer des articles"], ["/journees", "Journées", "Historique"]];
+const TILES = [["/ventes", "Ventes", "Vendre un article"], ["/achats", "Achats", "Acheter de la marchandise"], ["/caisse", "Caisse", "Argent en caisse"], ["/detail", "Détail", "Ouvrir un carton"], ["/dettes", "Dettes", "Clients à relancer"], ["/stock", "Stock", "Quantités et lots"], ["/articles", "Articles", "Créer des articles"], ["/journees", "Journées", "Historique"], ["/parametres", "Paramètres", "Taux de change"]];
 
 export default function Accueil() {
-  const { S, c, J, startDay } = useStore();
+  const { S, c, J, taux } = useStore();
   const due = dueCount(S);
   const s = J && dayStats(S, J, c);
+  const ca = c.caIn + c.tp; // chiffre d'affaires = argent ajouté en caisse + bénéfices cumulés
   return (
     <>
       <h1>Accueil</h1>
       <StaleBanner />
+      {!taux && <div className="msg warn">Le taux de change n’est pas défini : les montants en dollars ne s’affichent pas. <Link to="/parametres">Définir le taux</Link></div>}
       {due > 0 && <div className="msg warn">{due} dette(s) à réclamer aujourd’hui ou en retard. <Link to="/dettes">Voir les dettes</Link></div>}
       {!J ? (
         <>
           <div className="card">
             <b>Aucune journée ouverte</b>
             <p className="mu">En arrivant au magasin, commencez la journée. Les ventes et les achats y seront classés, puis vous la clôturerez le soir.</p>
-            <button onClick={startDay}>Commencer la journée</button>
+            <StartDayForm />
           </div>
           <div className="grid">
-            <Kpi big label="Argent en caisse" value={fm(c.caisse)} />
-            <Kpi label="À encaisser (dettes)" value={fm(c.dette)} />
-            <Kpi label="Valeur du stock" value={fm(c.sv)} />
+            <Kpi big label="Chiffre d’affaires" amount={ca} sub={`Argent ajouté ${fm(c.caIn)} + bénéfices cumulés ${fm(c.tp)}`} />
+            <Kpi label="Argent en caisse" amount={c.caisse} />
+            <Kpi label="À encaisser (dettes)" amount={c.dette} />
+            <Kpi label="Valeur du stock" amount={c.sv} />
           </div>
         </>
       ) : (
@@ -36,11 +39,13 @@ export default function Accueil() {
             <Link className="btn" to="/cloture">Clôturer la journée</Link>
           </div>
           <div className="grid">
-            <Kpi big label="Argent en caisse" value={fm(c.caisse)} />
-            <Kpi label="Ventes du jour" value={fm(s.tot)} />
-            <Kpi label="Bénéfice du jour" value={fm(s.ben)} />
-            <Kpi label="Achats du jour" value={fm(s.ach)} />
-            <Kpi label="À encaisser (dettes)" value={fm(c.dette)} />
+            <Kpi big label="Chiffre d’affaires" amount={ca} sub={`Argent ajouté ${fm(c.caIn)} + bénéfices cumulés ${fm(c.tp)}`} />
+            <Kpi label="Argent en caisse" amount={c.caisse} />
+            <Kpi label="Ventes du jour" amount={s.tot} />
+            {J.fo != null && <Kpi label="Tiroir du jour" amount={tiroirJour(S, J)} sub={`Fond de change ${fm(J.fo)} + ventes encaissées`} />}
+            <Kpi label="Bénéfice du jour" amount={s.ben} />
+            <Kpi label="Achats du jour" amount={s.ach} />
+            <Kpi label="À encaisser (dettes)" amount={c.dette} />
           </div>
         </>
       )}
