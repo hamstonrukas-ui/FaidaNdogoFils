@@ -1,5 +1,5 @@
 // Calculs : caisse, stock par lots (le plus ancien vendu en premier), bénéfice, statistiques d'une journée
-export const emptyS = () => ({ articles: [], ca: [], ops: [], ventes: [], details: [], journees: [] });
+export const emptyS = () => ({ articles: [], ca: [], ops: [], ventes: [], details: [], journees: [], params: { id: null, taux: null, d: null } });
 export const openDay = (S) => S.journees.find((j) => !j.f) || null;
 export const lastClosed = (S) => S.journees.filter((j) => j.f).sort((a, b) => b.f - a.f)[0] || null;
 export const art = (S, id) => S.articles.find((a) => a.id === id);
@@ -11,9 +11,14 @@ export function dueCount(S) {
   return S.ventes.filter((v) => v.mode === "dette" && !v.paid && v.e && new Date(v.e).getTime() <= t).length;
 }
 
+// Une journée avec fond de change (fo défini) a un tiroir : le fond est pris dans la caisse à l'ouverture,
+// les ventes encaissées y entrent, et tout l'argent compté retourne en caisse à la clôture.
+const inDay = (D, t) => t >= D.o && (D.f == null || t <= D.f);
+export const dayAt = (S, t) => [...S.journees].reverse().find((D) => inDay(D, t)) || null;
+
 export function calc(S) {
   const ev = [], lots = {}, profit = {}, cost = {}, n = {};
-  let caIn = 0, adj = 0, sp = 0, apport = 0, enc = 0, encN = 0, achats = 0, cash = 0, dette = 0;
+  let caIn = 0, adj = 0, sp = 0, apport = 0, enc = 0, encN = 0, achats = 0, cash = 0, dette = 0, legacy = 0;
   S.ca.forEach((x) => { if (x.adj) adj += x.m; else caIn += x.m; });
   S.ops.forEach((o) => {
     if (o.src === "apport") apport += o.m;
@@ -48,9 +53,15 @@ export function calc(S) {
       const v = e.v, c2 = take(v.a, v.q), r = v.q * v.p;
       cost[v.id] = c2;
       profit[v.a] = (profit[v.a] || 0) + r - c2;
-      if (v.mode !== "dette" || v.paid) cash += r; else dette += r;
+      if (v.mode !== "dette" || v.paid) {
+        cash += r;
+        const D = dayAt(S, v.mode === "dette" ? (v.pd ?? v.d) : v.d);
+        if (!(D && D.fo != null)) legacy += r; // sinon l'argent est dans le tiroir du jour
+      } else dette += r;
     }
   });
+  let box = 0; // fonds de change pris en caisse, argent des tiroirs clôturés retourné en caisse
+  S.journees.forEach((D) => { if (D.fo != null) { box -= D.fo; if (D.f) box += D.cash || 0; } });
   let sv = 0, tp = 0;
   const rows = S.articles.map((a) => {
     const L = (lots[a.id] || []).filter((l) => l.left > 1e-9);
@@ -61,7 +72,7 @@ export function calc(S) {
     tp += p;
     return { a, q, val, avg: q ? val / q : 0, lots: L, p };
   });
-  return { caIn, vt: cash, ca: caIn + cash, caisse: caIn + adj + cash - sp, apport, enc, encN, achats, rows, sv, tp, dette, cost };
+  return { caIn, vt: cash, ca: caIn + cash, caisse: caIn + adj + legacy - sp + box, apport, enc, encN, achats, rows, sv, tp, dette, cost };
 }
 
 export function dayStats(S, j, c) {
@@ -75,3 +86,18 @@ export function dayStats(S, j, c) {
   const ops = S.ops.filter((o) => o.j === j.id);
   return { vs, tot, ben, dett, ops, ach: ops.reduce((a, o) => a + o.m, 0), mv: S.ca.filter((x) => x.j === j.id) };
 }
+
+// Recette du jour = argent des marchandises vendues pendant la journée (ventes encaissées),
+// plus les dettes d'un jour précédent encaissées aujourd'hui. Le fond de caisse et les achats ne comptent pas.
+export function recetteJour(S, J) {
+  let ventes = 0, dettes = 0;
+  S.ventes.forEach((v) => {
+    if (v.mode === "dette" && !v.paid) return;
+    const t = v.mode === "dette" ? (v.pd ?? v.d) : v.d, r = v.q * v.p;
+    if (!inDay(J, t)) return;
+    if (v.mode === "dette" && v.j !== J.id) dettes += r; else ventes += r;
+  });
+  return { ventes, dettes, total: ventes + dettes };
+}
+// Argent attendu dans le tiroir : fond de change + recette du jour
+export const tiroirJour = (S, J) => (J.fo || 0) + recetteJour(S, J).total;
