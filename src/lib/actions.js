@@ -67,8 +67,17 @@ export function checkRecv(S, c, J, op, lines) {
 }
 export function applyRecv(n, opId, lines) {
   const o = n.ops.find((x) => x.id === opId);
-  o.lines = lines; o.status = "terminée"; o.d2 = Date.now();
+  o.lines = lines; o.status = "terminée";
+  o.d2 = o.d2 || Date.now(); // en cas de correction on garde la date de réception d'origine (ordre des lots)
 }
+
+// Corriger une réception faite pendant la journée (ex. prix unitaire saisi à la place du total)
+export function checkReopen(J, o) {
+  if (!J) return NO_DAY;
+  if (o.status !== "terminée") return "Cette opération n’est pas encore réceptionnée.";
+  return o.j === J.id ? null : LOCKED;
+}
+export function applyReopen(n, id) { n.ops.find((x) => x.id === id).status = "en cours"; } // les lignes sont gardées pour être corrigées
 
 /* ----- Ventes ----- */
 export function checkVente(c, J, f) {
