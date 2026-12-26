@@ -10,3 +10,10 @@ export const dl = (d) =>
   new Date(d).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 export const uid = () =>
   globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+// Change la devise d'un montant en cours de saisie (ex. 5000 FC -> 2,12 $) pour ne pas retaper le nombre
+export const convText = (v, from, to, taux) => {
+  if (v === "" || from === to || !(taux > 0)) return v;
+  const fc = parseFloat(toFcStr(v, from, taux));
+  if (Number.isNaN(fc)) return v;
+  return to === "USD" ? String(Math.round((fc / taux) * 100) / 100) : String(Math.round(fc));
+};
