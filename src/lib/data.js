@@ -1,5 +1,5 @@
 // Calculs : caisse, stock par lots (le plus ancien vendu en premier), bénéfice, statistiques d'une journée
-export const emptyS = () => ({ articles: [], ca: [], ops: [], ventes: [], details: [], journees: [], params: { id: null, taux: null, d: null } });
+export const emptyS = () => ({ articles: [], ca: [], ops: [], ventes: [], details: [], journees: [], depenses: [], params: { id: null, taux: null, d: null } });
 export const openDay = (S) => S.journees.find((j) => !j.f) || null;
 export const lastClosed = (S) => S.journees.filter((j) => j.f).sort((a, b) => b.f - a.f)[0] || null;
 export const art = (S, id) => S.articles.find((a) => a.id === id);
@@ -18,7 +18,8 @@ export const dayAt = (S, t) => [...S.journees].reverse().find((D) => inDay(D, t)
 
 export function calc(S) {
   const ev = [], lots = {}, profit = {}, cost = {}, n = {};
-  let caIn = 0, adj = 0, sp = 0, apport = 0, enc = 0, encN = 0, achats = 0, cash = 0, dette = 0, legacy = 0;
+  let caIn = 0, adj = 0, sp = 0, apport = 0, enc = 0, encN = 0, achats = 0, cash = 0, dette = 0, legacy = 0, depCaisse = 0, dep = 0;
+  (S.depenses || []).forEach((x) => { dep += x.m; if (x.src === "caisse") depCaisse += x.m; }); // dépenses payées avec la caisse
   S.ca.forEach((x) => { if (x.adj) adj += x.m; else caIn += x.m; });
   S.ops.forEach((o) => {
     if (o.src === "apport") apport += o.m;
@@ -72,7 +73,7 @@ export function calc(S) {
     tp += p;
     return { a, q, val, avg: q ? val / q : 0, lots: L, p };
   });
-  return { caIn, vt: cash, ca: caIn + cash, caisse: caIn + adj + legacy - sp + box, apport, enc, encN, achats, rows, sv, tp, dette, cost };
+  return { caIn, vt: cash, ca: caIn + cash, caisse: caIn + adj + legacy - sp + box - depCaisse, dep, apport, enc, encN, achats, rows, sv, tp, dette, cost };
 }
 
 export function dayStats(S, j, c) {
@@ -84,7 +85,8 @@ export function dayStats(S, j, c) {
     if (v.mode === "dette" && !v.paid) dett += r;
   });
   const ops = S.ops.filter((o) => o.j === j.id);
-  return { vs, tot, ben, dett, ops, ach: ops.reduce((a, o) => a + o.m, 0), mv: S.ca.filter((x) => x.j === j.id) };
+  const deps = (S.depenses || []).filter((x) => x.j === j.id);
+  return { vs, tot, ben, dett, ops, ach: ops.reduce((a, o) => a + o.m, 0), mv: S.ca.filter((x) => x.j === j.id), deps, dep: deps.reduce((a, x) => a + x.m, 0) };
 }
 
 // Recette du jour = argent des marchandises vendues pendant la journée (ventes encaissées),
@@ -100,4 +102,7 @@ export function recetteJour(S, J) {
   return { ventes, dettes, total: ventes + dettes };
 }
 // Argent attendu dans le tiroir : fond de change + recette du jour
-export const tiroirJour = (S, J) => (J.fo || 0) + recetteJour(S, J).total;
+// Dépenses payées avec l'argent du tiroir pendant la journée (ex. transport de marchandise)
+export const sortiesTiroir = (S, J) => (S.depenses || []).filter((x) => x.src === "tiroir" && x.j === J.id).reduce((a, x) => a + x.m, 0);
+export const tiroirJour = (S, J) => (J.fo || 0) + recetteJour(S, J).total - sortiesTiroir(S, J);
+
