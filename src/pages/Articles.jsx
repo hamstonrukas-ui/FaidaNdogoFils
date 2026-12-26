@@ -1,18 +1,34 @@
 import { useState } from "react";
 import { useStore } from "../store.jsx";
-import { Li } from "../components/ui.jsx";
-import { qf } from "../lib/format.js";
-import { applyArticle, checkArticle } from "../lib/actions.js";
+import { CurSelect, Money } from "../components/ui.jsx";
+import { convText, qf, toFcStr } from "../lib/format.js";
+import { applyArticle, applyPrice, checkArticle, checkPrice } from "../lib/actions.js";
 
 export default function Articles() {
-  const { S, c, mutate, notify } = useStore();
-  const [f, setF] = useState({ n: "", u: "" });
+  const { S, c, taux, mutate, notify } = useStore();
+  const [f, setF] = useState({ n: "", u: "", pv: "" });
+  const [cur, setCur] = useState("FC");
+  const [edit, setEdit] = useState(null); // { id, v } : prix en cours de modification
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
+  // le montant déjà tapé suit la devise choisie
+  const changeCur = (next) => {
+    setF((p) => ({ ...p, pv: convText(p.pv, cur, next, taux) }));
+    setEdit((e) => (e ? { ...e, v: convText(e.v, cur, next, taux) } : e));
+    setCur(next);
+  };
   const submit = () => {
-    const e = checkArticle(S, f);
+    const g = { ...f, pv: toFcStr(f.pv, cur, taux) };
+    const e = checkArticle(S, g);
     if (e) return notify(e);
-    mutate((n) => applyArticle(n, f));
-    setF({ n: "", u: "" });
+    mutate((n) => applyArticle(n, g));
+    setF({ n: "", u: "", pv: "" });
+  };
+  const savePrice = () => {
+    const v = toFcStr(edit.v, cur, taux);
+    const e = checkPrice(v);
+    if (e) return notify(e);
+    mutate((n) => applyPrice(n, edit.id, v));
+    setEdit(null);
   };
   return (
     <>
@@ -23,11 +39,37 @@ export default function Articles() {
         <label>Unité</label>
         <input list="unites" value={f.u} onChange={set("u")} placeholder="pièce, sac, carton, kg…" />
         <datalist id="unites">{["pièce", "sac", "carton", "kg", "litre", "paquet"].map((u) => <option key={u} value={u} />)}</datalist>
+        <CurSelect cur={cur} setCur={changeCur} />
+        <label>Prix de vente potentiel ({cur}), facultatif</label>
+        <input type="number" inputMode="decimal" step="0.01" value={f.pv} onChange={set("pv")} placeholder="Prix indicatif d’une unité" />
+        <div className="mu" style={{ marginTop: 4 }}>C’est un prix indicatif. Le prix réel est saisi à chaque vente.</div>
         <button onClick={submit}>Créer l’article</button>
       </div>
-      {c.rows.length === 0
-        ? <p className="mu">Aucun article. Commencez par créer ceux que vous achetez et vendez.</p>
-        : <div className="card">{c.rows.map((r) => <Li key={r.a.id} a={r.a.n} b={`${qf(r.q)} ${r.a.u}`} />)}</div>}
+      {c.rows.length === 0 && <p className="mu">Aucun article. Commencez par créer ceux que vous achetez et vendez.</p>}
+      {c.rows.map((r) => (
+        <div className="card" key={r.a.id}>
+          <div className="row"><b>{r.a.n}</b><span className="mu">{qf(r.q)} {r.a.u} en stock</span></div>
+          {edit?.id === r.a.id ? (
+            <>
+              <CurSelect cur={cur} setCur={changeCur} />
+              <label>Prix de vente potentiel d’une unité ({cur})</label>
+              <input type="number" inputMode="decimal" step="0.01" value={edit.v} onChange={(e) => setEdit({ id: edit.id, v: e.target.value })} placeholder="Laissez vide pour effacer le prix" />
+              <button className="sm" onClick={savePrice}>Enregistrer</button>
+              <button className="sm ghost" onClick={() => setEdit(null)}>Annuler</button>
+            </>
+          ) : (
+            <>
+              <div className="row" style={{ marginTop: 4 }}>
+                <span className="mu">Prix de vente potentiel</span>
+                {r.a.pv != null ? <b className="num"><Money v={r.a.pv} /></b> : <span className="mu">non défini</span>}
+              </div>
+              <button className="sm ghost" onClick={() => { setCur("FC"); setEdit({ id: r.a.id, v: r.a.pv != null ? String(r.a.pv) : "" }); }}>
+                {r.a.pv != null ? "Modifier le prix" : "Définir le prix"}
+              </button>
+            </>
+          )}
+        </div>
+      ))}
     </>
   );
 }
