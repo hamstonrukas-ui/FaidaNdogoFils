@@ -3,19 +3,25 @@ import { Link } from "react-router-dom";
 import { useStore } from "../store.jsx";
 import { CurSelect, DelButton, Kpi, Money, NoDay, StaleBanner } from "../components/ui.jsx";
 import { art, dayStats } from "../lib/data.js";
-import { fm, hm, qf, toFcStr } from "../lib/format.js";
+import { convText, fm, hm, qf, toFcStr, usdText } from "../lib/format.js";
 import { applyVente, checkVente } from "../lib/actions.js";
 
-const EMPTY = { a: "", q: "", p: "", mode: "cash", client: "", e: "" };
+const EMPTY = { a: "", q: "", p: "", pAuto: false, mode: "cash", client: "", e: "" };
 
 export default function Ventes() {
   const { S, c, J, taux, mutate, notify, del } = useStore();
   const [f, setF] = useState(EMPTY);
   const [cur, setCur] = useState("FC");
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
+  // Choisir un article propose son prix potentiel ; le prix réel de la vente reste modifiable
+  const pickArticle = (e) => {
+    const id = e.target.value, a = art(S, id);
+    setF((p) => ({ ...p, a: id, ...(a?.pv != null ? { p: convText(String(a.pv), "FC", cur, taux), pAuto: true } : p.pAuto ? { p: "", pAuto: false } : {}) }));
+  };
+  const changeCur = (next) => { setF((p) => ({ ...p, p: convText(p.p, cur, next, taux) })); setCur(next); };
   if (!J) return <><h1>Ventes</h1><NoDay /><p className="mu"><Link to="/journees">Voir les journées précédentes</Link></p></>;
 
-  const av = c.rows.filter((r) => r.q > 0), s = dayStats(S, J, c);
+  const av = c.rows.filter((r) => r.q > 0), s = dayStats(S, J, c), sel = f.a ? art(S, f.a) : null;
   const submit = () => {
     const g = { ...f, p: toFcStr(f.p, cur, taux) };
     const e = checkVente(c, J, g);
@@ -29,15 +35,18 @@ export default function Ventes() {
       <StaleBanner />
       <div className="card">
         <label>Article</label>
-        <select value={f.a} onChange={set("a")}>
+        <select value={f.a} onChange={pickArticle}>
           <option value="">Article en stock</option>
           {av.map((r) => <option key={r.a.id} value={r.a.id}>{r.a.n} (reste {qf(r.q)})</option>)}
         </select>
         <label>Quantité</label>
         <input type="number" inputMode="decimal" value={f.q} onChange={set("q")} />
-        <CurSelect cur={cur} setCur={setCur} />
+        <CurSelect cur={cur} setCur={changeCur} />
         <label>Prix de vente unitaire ({cur})</label>
-        <input type="number" inputMode="decimal" step="0.01" value={f.p} onChange={set("p")} />
+        <input type="number" inputMode="decimal" step="0.01" value={f.p} onChange={(e) => { const x = e.target.value; setF((p) => ({ ...p, p: x, pAuto: false })); }} />
+        {sel && (sel.pv != null
+          ? <div className="mu" style={{ marginTop: 4 }}>Prix potentiel : {fm(sel.pv)}{taux > 0 ? ` (${usdText(sel.pv, taux)})` : ""}. Saisissez le prix réel de cette vente.</div>
+          : <div className="mu" style={{ marginTop: 4 }}>Pas de prix potentiel pour cet article (à définir dans Articles). Saisissez le prix réel de cette vente.</div>)}
         <label>Paiement</label>
         <select value={f.mode} onChange={set("mode")}><option value="cash">Payé en caisse</option><option value="dette">Dette, à encaisser plus tard</option></select>
         {f.mode === "dette" && (
