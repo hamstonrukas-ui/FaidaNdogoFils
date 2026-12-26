@@ -4,7 +4,7 @@ import { Kpi, StaleBanner, StartDayForm } from "../components/ui.jsx";
 import { dayStats, dueCount, tiroirJour } from "../lib/data.js";
 import { dl, fm, hm } from "../lib/format.js";
 
-const TILES = [["/ventes", "Ventes", "Vendre un article"], ["/achats", "Achats", "Acheter de la marchandise"], ["/caisse", "Caisse", "Argent en caisse"], ["/detail", "Détail", "Ouvrir un carton"], ["/dettes", "Dettes", "Clients à relancer"], ["/stock", "Stock", "Quantités et lots"], ["/articles", "Articles", "Créer des articles"], ["/journees", "Journées", "Historique"], ["/parametres", "Paramètres", "Taux de change"]];
+const TILES = [["/ventes", "Ventes", "Vendre un article"], ["/achats", "Achats", "Acheter de la marchandise"], ["/depenses", "Dépenses", "Transport, salaire, loyer…"], ["/caisse", "Caisse", "Argent en caisse"], ["/detail", "Détail", "Ouvrir un carton"], ["/dettes", "Dettes", "Clients à relancer"], ["/stock", "Stock", "Quantités et lots"], ["/articles", "Articles", "Créer des articles"], ["/journees", "Journées", "Historique"], ["/parametres", "Paramètres", "Taux de change"]];
 
 export default function Accueil() {
   const { S, c, J, taux } = useStore();
@@ -45,6 +45,7 @@ export default function Accueil() {
             {J.fo != null && <Kpi label="Tiroir du jour" amount={tiroirJour(S, J)} sub={`Fond de change ${fm(J.fo)} + ventes encaissées`} />}
             <Kpi label="Bénéfice du jour" amount={s.ben} />
             <Kpi label="Achats du jour" amount={s.ach} />
+            <Kpi label="Dépenses du jour" amount={s.dep} />
             <Kpi label="À encaisser (dettes)" amount={c.dette} />
           </div>
         </>
