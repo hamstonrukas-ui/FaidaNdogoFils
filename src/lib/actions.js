@@ -1,7 +1,7 @@
 // Règles de gestion. Chaque action a deux parties :
 //  - check...(...) : vérifie et renvoie un message d'erreur (ou null)
 //  - apply...(n, ...) : modifie la copie des données "n"
-import { calc, dayStats, recetteJour, stockOf } from "./data.js";
+import { calc, dayStats, recetteJour, sortiesTiroir, stockOf, tiroirJour } from "./data.js";
 import { fm, qf, uid } from "./format.js";
 
 const NO_DAY = "Commencez d’abord la journée.";
@@ -11,9 +11,20 @@ const LOCKED = "Cette écriture appartient à une journée clôturée : elle ne 
 export function checkArticle(S, f) {
   if (!f.n.trim()) return "Écrivez le nom de l’article.";
   if (S.articles.some((a) => a.n.toLowerCase() === f.n.trim().toLowerCase())) return "Cet article existe déjà.";
+  if (f.pv !== "" && f.pv != null && !(parseFloat(f.pv) >= 0)) return "Entrez un prix de vente potentiel valide (0 ou plus), ou laissez le champ vide.";
   return null;
 }
-export const applyArticle = (n, f) => n.articles.push({ id: uid(), n: f.n.trim(), u: f.u.trim() || "pièce", d: Date.now() });
+export function applyArticle(n, f) {
+  const a = { id: uid(), n: f.n.trim(), u: f.u.trim() || "pièce", d: Date.now() };
+  if (f.pv !== "" && f.pv != null) a.pv = parseFloat(f.pv); // prix de vente potentiel (le prix réel est saisi à chaque vente)
+  n.articles.push(a);
+}
+// Modifier le prix de vente potentiel d'un article (champ vide = effacer le prix)
+export const checkPrice = (v) => (v === "" || parseFloat(v) >= 0 ? null : "Entrez un prix valide (0 ou plus), ou laissez vide pour l’effacer.");
+export function applyPrice(n, id, v) {
+  const a = n.articles.find((x) => x.id === id);
+  if (v === "") delete a.pv; else a.pv = parseFloat(v);
+}
 
 /* ----- Ouverture de la journée (fond de change pris dans la caisse) ----- */
 const foValue = (fo) => (fo === "" || fo == null ? 0 : parseFloat(fo));
@@ -34,6 +45,24 @@ export function checkCa(J, f) {
   return parseFloat(f.m) > 0 ? null : "Entrez un montant supérieur à 0.";
 }
 export const applyCa = (n, J, f) => n.ca.push({ id: uid(), m: parseFloat(f.m), i: f.i.trim(), d: Date.now(), j: J.id });
+
+/* ----- Dépenses : sorties d'argent (transport, salaire, loyer…) ----- */
+export const CATEGORIES = ["Transport", "Salaire", "Loyer", "Électricité / eau", "Communication", "Autre"];
+export function checkDepense(S, c, J, f) {
+  if (!J) return NO_DAY;
+  const m = parseFloat(f.m);
+  if (!(m > 0)) return "Entrez un montant supérieur à 0.";
+  if (!f.cat) return "Choisissez le motif de la dépense.";
+  if (f.src === "tiroir") {
+    if (J.fo == null) return "Cette journée n’a pas de tiroir : payez avec la caisse.";
+    const dispo = tiroirJour(S, J);
+    if (m > dispo + 1e-9) return `Le tiroir ne contient que ${fm(dispo)}. Réduisez le montant ou payez avec la caisse.`;
+  } else if (m > c.caisse + 1e-9) return `La caisse ne contient que ${fm(c.caisse)}. Réduisez le montant ou payez avec le tiroir.`;
+  return null;
+}
+export function applyDepense(n, J, f) {
+  (n.depenses = n.depenses || []).push({ id: uid(), m: parseFloat(f.m), cat: f.cat, i: f.i.trim(), src: f.src === "tiroir" ? "tiroir" : "caisse", d: Date.now(), j: J.id });
+}
 
 /* ----- Achats ----- */
 export function checkOp(c, J, f) {
@@ -124,7 +153,7 @@ export function checkDel(S, c, J, kind, id) {
     const o = S.ops.find((e) => e.id === id);
     return !o || o.status !== "en cours" ? LOCKED : null;
   }
-  const L = kind === "ca" ? S.ca : kind === "vente" ? S.ventes : S.details;
+  const L = kind === "ca" ? S.ca : kind === "vente" ? S.ventes : kind === "dep" ? S.depenses || [] : S.details;
   const x = L.find((e) => e.id === id);
   if (!x || !J || x.j !== J.id) return LOCKED;
   if (kind === "ca" || kind === "vente") {
@@ -136,7 +165,7 @@ export function checkDel(S, c, J, kind, id) {
   return null;
 }
 export function applyDel(n, kind, id) {
-  const key = { op: "ops", ca: "ca", vente: "ventes", det: "details" }[kind];
+  const key = { op: "ops", ca: "ca", vente: "ventes", det: "details", dep: "depenses" }[kind];
   n[key] = n[key].filter((e) => e.id !== id);
 }
 
@@ -151,15 +180,15 @@ export function cloCalc(S, c, clo, J) {
     const e = r.q - parseFloat(clo.cnt[r.a.id]);
     if (e > 1e-9) {
       const lp = S.ventes.filter((v) => v.a === r.a.id && v.mode !== "perte").slice(-1)[0];
-      const raw = clo.pr[r.a.id] != null ? clo.pr[r.a.id] : lp ? String(lp.p) : "";
+      const raw = clo.pr[r.a.id] != null ? clo.pr[r.a.id] : lp ? String(lp.p) : r.a.pv != null ? String(r.a.pv) : ""; // dernier prix réel, sinon prix potentiel
       const p = parseFloat(raw);
       nw.push({ r, id: r.a.id, q: e, p, raw });
       tot += e * (p || 0);
     } else if (e < -1e-9) sur.push({ r, q: -e });
   });
   const base = recetteJour(S, J);
-  const fo = J.fo || 0;
-  return { nw, sur, base, fo, nwTot: tot, exp: fo + base.total + tot };
+  const fo = J.fo || 0, sorties = sortiesTiroir(S, J);
+  return { nw, sur, base, fo, sorties, nwTot: tot, exp: fo + base.total + tot - sorties };
 }
 export function checkCloNext(c, clo) {
   const m = c.rows.filter((r) => { const v = clo.cnt[r.a.id]; return v == null || v === "" || !(parseFloat(v) >= 0); }).length;
@@ -180,7 +209,7 @@ export function applySeal(n, J, k, clo) {
   k.nw.forEach((x) => n.ventes.push({ id: uid(), a: x.id, q: x.q, p: x.p, d: b + i++, dt: b, mode: "cash", paid: true, client: "Clôture", j: J.id }));
   const Jn = n.journees.find((j) => j.id === J.id), drawer = Jn.fo != null;
   // avec un tiroir : fond de change + recette attendus ; tout l'argent compté retourne en caisse (sans ajustement)
-  const exp = (drawer ? Jn.fo : 0) + recetteJour(n, Jn).total, ec = cash - exp;
+  const exp = (drawer ? Jn.fo : 0) + recetteJour(n, Jn).total - (drawer ? sortiesTiroir(n, Jn) : 0), ec = cash - exp;
   if (!drawer && Math.abs(ec) >= 0.005) n.ca.push({ id: uid(), m: ec, i: "Écart de clôture", adj: true, d: b + i++, j: J.id });
   const s = dayStats(n, Jn, calc(n)), st = {};
   Object.keys(clo.cnt).forEach((a) => (st[a] = parseFloat(clo.cnt[a])));
