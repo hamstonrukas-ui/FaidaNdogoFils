@@ -50,10 +50,4 @@ export default function App() {
           <Route path="detail" element={<Detail />} />
           <Route path="dettes" element={<Dettes />} />
           <Route path="stock" element={<Stock />} />
-          <Route path="cloture" element={<Cloture />} />
-          <Route path="parametres" element={<Parametres />} />
-        </Route>
-      </Routes>
-    </HashRouter>
-  );
-}
+       
