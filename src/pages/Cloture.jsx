@@ -1,108 +1,80 @@
-import { Link } from "react-router-dom";
-import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { useStore } from "../store.jsx";
-import { CurSelect, Li, Money, StartDayForm } from "../components/ui.jsx";
-import { lastClosed, dayStats } from "../lib/data.js";
-import { dl, fm, hm, qf, toFcStr } from "../lib/format.js";
-import { applySeal, checkCloCheck, checkCloNext, checkSeal, cloCalc, initClo } from "../lib/actions.js";
+import { Kpi, Li } from "../components/ui.jsx";
+import { art, dayStats } from "../lib/data.js";
+import { dl, fm, hm, qf } from "../lib/format.js";
 
-export default function Cloture() {
-  const { S, c, J, taux, clo: stored, setClo, mutate, notify } = useStore();
-  const [cashCur, setCashCur] = useState("FC");
-  const clo = stored || initClo();
-  const set = (p) => setClo((prev) => ({ ...(prev || initClo()), ...p }));
+function EcBadge({ j }) {
+  if (!j.f) return <span className="badge ok">Ouverte</span>;
+  if (Math.abs(j.ec) < 0.005) return <span className="badge">Caisse exacte</span>;
+  return j.ec < 0 ? <span className="badge rd">Manquant {fm(-j.ec)}</span> : <span className="badge gd">Surplus {fm(j.ec)}</span>;
+}
 
-  if (!J) return (
-    <>
-      <h1>Clôture de la journée</h1>
-      <div className="card">
-        <b>Aucune journée à clôturer</b>
-        <p className="mu">La journée est déjà clôturée, ou n’a pas été commencée.</p>
-        <StartDayForm />
-      </div>
-      <p><Link to="/journees">Voir les journées</Link></p>
-    </>
-  );
-
-  const head = <><h1>Clôture de la journée</h1><p className="mu" style={{ marginTop: -8 }}>{dl(J.o)} · ouverte à {hm(J.o)}</p></>;
-  if (!c.rows.length) return <>{head}<p className="mu">Créez d’abord vos articles.</p></>;
-
-  if (clo.step === 1) {
-    const last = lastClosed(S);
-    const next = () => { const e = checkCloNext(c, clo); if (e) return notify(e); set({ step: 2, chk: false }); window.scrollTo(0, 0); };
-    return (
-      <>
-        {head}
-        <div className="card">
-          <div className="mu">Étape 1 sur 2 : comptez le stock physique de chaque article. Une baisse par rapport au stock du système signale une vente non enregistrée.</div>
-          {c.rows.map((r) => (
-            <div style={{ marginTop: 12 }} key={r.a.id}>
-              <div className="row"><b>{r.a.n}</b><span className="mu">hier {last?.stock?.[r.a.id] != null ? qf(last.stock[r.a.id]) : "—"} · système {qf(r.q)}</span></div>
-              <input type="number" inputMode="decimal" placeholder={`Stock physique (${r.a.u})`} value={clo.cnt[r.a.id] ?? ""}
-                onChange={(e) => { const v = e.target.value; setClo((prev) => { const p = prev || initClo(); return { ...p, cnt: { ...p.cnt, [r.a.id]: v } }; }); }} />
-            </div>
-          ))}
-          <button onClick={next}>Voir le résumé</button>
-        </div>
-      </>
-    );
-  }
-
-  const k = cloCalc(S, c, clo, J), s = dayStats(S, J, c), drawer = J.fo != null;
-  const cloFc = { ...clo, cash: toFcStr(clo.cash, cashCur, taux) }; // l'argent compté est converti en FC
-  const check = () => { const e = checkCloCheck(k, cloFc); if (e) return notify(e); set({ chk: true }); };
-  const seal = () => {
-    const e = checkSeal(J, k, cloFc);
-    if (e) return notify(e);
-    mutate((n) => applySeal(n, J, k, cloFc));
-    setClo(null);
-    notify(drawer ? "Journée clôturée. L’argent du tiroir est retourné en caisse." : "Journée clôturée. Bonne soirée !", "ok");
-  };
-  const ec = (parseFloat(cloFc.cash) || 0) - k.exp, ok = Math.abs(ec) < 0.005;
-  const col = ok ? "var(--ok)" : ec < 0 ? "var(--rd)" : "var(--gd)";
+function Detail({ j }) {
+  const { S, c } = useStore();
+  const s = dayStats(S, j, c), open = !j.f;
+  const mode = (v) => (v.mode === "dette" ? (v.paid ? "dette payée" : "dette · " + v.client) : v.mode === "perte" ? "perte" : "comptant");
   return (
     <>
-      {head}
-      <div className="card"><b>Ventes déjà enregistrées aujourd’hui</b><div className="mu">{s.vs.length} vente(s) · {fm(s.tot)}{s.dett ? ` dont ${fm(s.dett)} en dette` : ""}</div></div>
-      {k.nw.length > 0 ? (
-        <div className="card">
-          <b>Ventes non enregistrées trouvées</b>
-          {k.nw.map((x) => (
-            <div style={{ marginTop: 10 }} key={x.id}>
-              <div className="row"><span>{x.r.a.n}</span><span className="mu">vendu {qf(x.q)}</span></div>
-              <input type="number" inputMode="decimal" step="0.01" placeholder="Prix de vente unitaire (FC)" value={x.raw}
-                onChange={(e) => { const v = e.target.value; setClo((prev) => { const p = prev || initClo(); return { ...p, chk: false, pr: { ...p.pr, [x.id]: v } }; }); }} />
-            </div>
-          ))}
-        </div>
-      ) : <div className="card mu">Aucune vente oubliée : le stock physique correspond au système.</div>}
-      {k.sur.length > 0 && <div className="msg warn"><b>Stock physique supérieur au système :</b> {k.sur.map((x) => `${x.r.a.n} (+${qf(x.q)})`).join(", ")}. Un achat n’a peut-être pas été saisi : à investiguer.</div>}
-      <div className="card">
-        {drawer && <Li a="Fond de change" amount={k.fo} />}
-        <Li a="Ventes encaissées du jour" amount={k.base.ventes} />
-        {k.nwTot > 0 && <Li a="Ventes oubliées retrouvées" amount={k.nwTot} />}
-        {k.base.dettes > 0 && <Li a="Dettes encaissées aujourd’hui" amount={k.base.dettes} />}
-        <div className="row li"><b>{drawer ? "Attendu dans le tiroir" : "Recette attendue"}</b><b className="num"><Money v={k.exp} /></b></div>
-        <div className="mu">{drawer ? "Comptez tout l’argent du tiroir. Il retourne directement en caisse à la clôture." : "Le fond de caisse et les achats ne sont pas comptés ici : comptez seulement l’argent des ventes du jour."}</div>
-        <CurSelect cur={cashCur} setCur={setCashCur} />
-        <label>{drawer ? "Argent compté dans le tiroir" : "Recette du jour comptée"} ({cashCur})</label>
-        <input type="number" inputMode="decimal" step="0.01" value={clo.cash} onChange={(e) => set({ cash: e.target.value, chk: false })} />
-        <button onClick={check}>Vérifier la caisse</button>
-        <button className="ghost" style={{ marginLeft: 8 }} onClick={() => set({ step: 1 })}>Retour au comptage</button>
+      <p><Link to="/journees">← Toutes les journées</Link></p>
+      <h1>{dl(j.o)}</h1>
+      <p className="mu">{open ? "Ouverte depuis " + hm(j.o) : "Ouverte à " + hm(j.o) + " · clôturée à " + hm(j.f)}</p>
+      <div className="grid">
+        <Kpi label="Caisse à l’ouverture" amount={j.co} />
+        {j.fo != null && <Kpi label="Fond de change" amount={j.fo} />}
+        <Kpi label="Ventes" amount={s.tot} />
+        <Kpi label="Bénéfice" amount={s.ben} />
+        <Kpi label="Achats" amount={s.ach} />
+        <Kpi label="Dépenses" amount={s.dep} />
+        <Kpi label="Bénéfice net" amount={s.ben - s.dep} />
       </div>
-      {clo.chk && (
+      {!open && (
         <>
-          <div className="msg" style={{ borderColor: col, color: col }} role="status">
-            <b>{ok ? "Caisse exacte." : ec < 0 ? `MANQUANT de ${fm(-ec)} : à signaler et investiguer.` : `SURPLUS de ${fm(ec)} : à investiguer.`}</b>
-          </div>
+          <h2>Clôture</h2>
           <div className="card">
-            <label>Conclusion de la journée</label>
-            <textarea value={clo.note} onChange={(e) => set({ note: e.target.value })} />
-            <button onClick={seal}>Clôturer la journée</button>
-            <div className="mu" style={{ marginTop: 8 }}>Une fois clôturée, la journée ne peut plus être modifiée.</div>
+            <Li a={j.fo != null ? "Attendu dans le tiroir" : "Recette attendue"} amount={j.exp} />
+            <Li a={j.fo != null ? "Compté dans le tiroir (retourné en caisse)" : "Recette comptée"} amount={j.cash} />
+            <Li a="Écart" b={Math.abs(j.ec) < 0.005 ? "Aucun" : (j.ec < 0 ? "Manquant " : "Surplus ") + fm(Math.abs(j.ec))} cls={j.ec < -0.005 ? "z" : ""} />
+            <p style={{ margin: "10px 0 0" }}>{j.note}</p>
           </div>
         </>
       )}
+      <h2>Ventes</h2>
+      {s.vs.length ? <div className="card">{s.vs.map((v) => <Li key={v.id} a={<>{art(S, v.a)?.n ?? "?"} × {qf(v.q)} <span className="mu">{mode(v)}</span></>} amount={v.q * v.p} />)}</div> : <p className="mu">Aucune vente.</p>}
+      <h2>Achats</h2>
+      {s.ops.length ? <div className="card">{s.ops.map((o) => <Li key={o.id} a={<>{o.i || "Achat"} <span className="mu">{o.src === "apport" ? "apport externe" : "caisse"} · {o.status}</span></>} amount={o.m} />)}</div> : <p className="mu">Aucun achat.</p>}
+      <h2>Dépenses</h2>
+      {s.deps.length ? <div className="card">{s.deps.map((x) => <Li key={x.id} a={<>{x.cat}{x.i ? " · " + x.i : ""} <span className="mu">{x.src === "tiroir" ? "tiroir" : "caisse"}</span></>} amount={x.m} />)}</div> : <p className="mu">Aucune dépense.</p>}
+      <h2>Mouvements de caisse</h2>
+      {s.mv.length ? <div className="card">{s.mv.map((x) => <Li key={x.id} a={x.i || "Entrée"} amount={x.m} signed />)}</div> : <p className="mu">Aucun mouvement.</p>}
+      {!open && j.stock && Object.keys(j.stock).length > 0 && (
+        <>
+          <h2>Stock compté à la clôture</h2>
+          <div className="card">{Object.keys(j.stock).map((a) => <Li key={a} a={art(S, a)?.n ?? "?"} b={qf(j.stock[a])} />)}</div>
+        </>
+      )}
+    </>
+  );
+}
+
+export default function Journees() {
+  const { S, c } = useStore();
+  const { id } = useParams();
+  const j = id && S.journees.find((x) => x.id === id);
+  if (j) return <Detail j={j} />;
+  return (
+    <>
+      <h1>Journées</h1>
+      {!S.journees.length && <p className="mu">Aucune journée pour le moment. Commencez la première depuis l’Accueil.</p>}
+      {S.journees.slice().sort((a, b) => b.o - a.o).map((x) => {
+        const s = dayStats(S, x, c);
+        return (
+          <Link key={x.id} className="tile" style={{ marginBottom: 10 }} to={"/journees/" + x.id}>
+            <div className="row"><b>{dl(x.o)}</b><EcBadge j={x} /></div>
+            <small>Ventes {fm(s.tot)} · Bénéfice {fm(s.ben)} · Achats {fm(s.ach)}</small>
+          </Link>
+        );
+      })}
     </>
   );
 }
