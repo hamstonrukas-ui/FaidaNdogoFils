@@ -10,7 +10,7 @@ export default function Caisse() {
   const [f, setF] = useState({ m: "", i: "" });
   const [cur, setCur] = useState("FC");
   // Mouvements de la caisse : saisies + fond de change pris à l'ouverture + argent du tiroir retourné à la clôture
-  const mouvements = [...S.ca, ...S.journees.flatMap((j) => (j.fo == null ? [] : [
+  const mouvements = [...S.ca, ...(S.depenses || []).filter((x) => x.src === "caisse").map((x) => ({ id: "d" + x.id, m: -x.m, i: "Dépense : " + x.cat + (x.i ? " · " + x.i : ""), d: x.d, syn: true })), ...S.journees.flatMap((j) => (j.fo == null ? [] : [
     ...(j.fo > 0 ? [{ id: "f" + j.id, m: -j.fo, i: "Fond de change pris pour la journée", d: j.o, syn: true }] : []),
     ...(j.f ? [{ id: "r" + j.id, m: j.cash || 0, i: "Argent du tiroir retourné en caisse (clôture)", d: j.f, syn: true }] : []),
   ]))].sort((a, b) => a.d - b.d);
