@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useStore } from "../store.jsx";
+import { Icon } from "../components/Icon.jsx";
+import { NOM, SOUS_TITRE } from "../lib/brand.js";
 
 export default function Login() {
   const { signIn, signUp } = useStore();
@@ -10,7 +12,11 @@ export default function Login() {
   const go = (fn) => async (e) => { e.preventDefault(); setBusy(true); setMsg((await fn(email.trim(), pw)) || ""); setBusy(false); };
   return (
     <main>
-      <h1>Gestion du magasin</h1>
+      <div className="hero">
+        <span className="logo"><Icon name="bag" size={32} /></span>
+        <h1>{NOM}</h1>
+        <p className="mu">{SOUS_TITRE}</p>
+      </div>
       {msg && <div className="msg" role="alert">{msg}</div>}
       <form className="card" onSubmit={go(signIn)}>
         <label htmlFor="email">E-mail</label>
