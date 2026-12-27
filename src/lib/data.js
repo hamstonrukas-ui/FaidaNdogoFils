@@ -105,4 +105,3 @@ export function recetteJour(S, J) {
 // Dépenses payées avec l'argent du tiroir pendant la journée (ex. transport de marchandise)
 export const sortiesTiroir = (S, J) => (S.depenses || []).filter((x) => x.src === "tiroir" && x.j === J.id).reduce((a, x) => a + x.m, 0);
 export const tiroirJour = (S, J) => (J.fo || 0) + recetteJour(S, J).total - sortiesTiroir(S, J);
-
