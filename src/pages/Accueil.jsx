@@ -5,8 +5,12 @@ import DepenseForm from "../components/DepenseForm.jsx";
 import { Kpi, StaleBanner, StartDayForm } from "../components/ui.jsx";
 import { dayStats, dueCount, tiroirJour } from "../lib/data.js";
 import { dl, fm, hm } from "../lib/format.js";
+import { Icon } from "../components/Icon.jsx";
+import { SECTIONS } from "../lib/brand.js";
 
-const TILES = [["/ventes", "Ventes", "Vendre un article"], ["/achats", "Achats", "Acheter de la marchandise"], ["/depenses", "Dépenses", "Transport, salaire, loyer…"], ["/caisse", "Caisse", "Argent en caisse"], ["/detail", "Détail", "Ouvrir un carton"], ["/dettes", "Dettes", "Clients à relancer"], ["/stock", "Stock", "Quantités et lots"], ["/articles", "Articles", "Créer des articles"], ["/journees", "Journées", "Historique"], ["/parametres", "Paramètres", "Taux de change"]];
+// Accès rapide (le menu complet est dans l'onglet « Menu »)
+const FAST = ["/ventes", "/achats", "/dettes", "/depenses", "/stock", "/cloture"];
+const ITEMS = SECTIONS.flatMap((x) => x.items).filter((it) => FAST.includes(it[0]));
 
 export default function Accueil() {
   const { S, c, J, taux } = useStore();
@@ -39,16 +43,16 @@ export default function Accueil() {
           <div className="card open">
             <div className="row"><b>Journée ouverte</b><span className="mu">depuis {hm(J.o)}</span></div>
             <div className="mu">{dl(J.o)}</div>
-            <Link className="btn" to="/cloture">Clôturer la journée</Link>
-          </div>
-          <div className="card">
             {showDep ? (
               <>
-                <b>Nouvelle dépense</b>
+                <h3>Nouvelle dépense</h3>
                 <DepenseForm onDone={() => setShowDep(false)} onCancel={() => setShowDep(false)} />
               </>
             ) : (
-              <button style={{ marginTop: 0 }} onClick={() => setShowDep(true)}>Enregistrer une dépense</button>
+              <div className="actions">
+                <Link className="btn" to="/cloture">Clôturer la journée</Link>
+                <button className="ghost" onClick={() => setShowDep(true)}>Enregistrer une dépense</button>
+              </div>
             )}
           </div>
           <div className="grid">
@@ -63,9 +67,16 @@ export default function Accueil() {
           </div>
         </>
       )}
+      <h2>Accès rapide</h2>
       <div className="tiles">
-        {TILES.map(([to, t, d]) => <Link key={to} className="tile" to={to}><b>{t}</b><small>{d}</small></Link>)}
+        {ITEMS.map(([to, t, d, ic]) => (
+          <Link key={to} className="tile ic" to={to}>
+            <span className="ico"><Icon name={ic} /></span>
+            <span className="tt"><b>{t}</b><small>{d}</small></span>
+          </Link>
+        ))}
       </div>
+      <p style={{ textAlign: "center" }}><Link to="/menu">Voir tout le menu</Link></p>
     </>
   );
 }
