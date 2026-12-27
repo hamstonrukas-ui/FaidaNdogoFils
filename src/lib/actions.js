@@ -47,7 +47,9 @@ export function checkCa(J, f) {
 export const applyCa = (n, J, f) => n.ca.push({ id: uid(), m: parseFloat(f.m), i: f.i.trim(), d: Date.now(), j: J.id });
 
 /* ----- Dépenses : sorties d'argent (transport, salaire, loyer…) ----- */
-export const CATEGORIES = ["Transport", "Salaire", "Loyer", "Électricité / eau", "Communication", "Autre"];
+export const CATEGORIES = ["Transport + restauration", "Transport", "Restauration", "Salaire", "Loyer", "Électricité / eau", "Communication", "Autre"];
+// Montant prévu par jour (en FC) : proposé automatiquement quand on choisit le motif, modifiable
+export const MONTANT_PREVU = { "Transport + restauration": 5000 };
 export function checkDepense(S, c, J, f) {
   if (!J) return NO_DAY;
   const m = parseFloat(f.m);
