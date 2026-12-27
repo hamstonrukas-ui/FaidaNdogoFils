@@ -1,4 +1,4 @@
- // Enregistrement dans les tables Supabase : on compare l'état de l'application avec la dernière version
+// Enregistrement dans les tables Supabase : on compare l'état de l'application avec la dernière version
 // enregistrée, puis on envoie seulement les lignes ajoutées, modifiées ou supprimées (et on les note au journal).
 import { emptyS } from "./data.js";
 
