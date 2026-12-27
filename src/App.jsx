@@ -8,6 +8,7 @@ import Journees from "./pages/Journees.jsx";
 import Articles from "./pages/Articles.jsx";
 import Caisse from "./pages/Caisse.jsx";
 import Achats from "./pages/Achats.jsx";
+import Depenses from "./pages/Depenses.jsx";
 import Ventes from "./pages/Ventes.jsx";
 import Detail from "./pages/Detail.jsx";
 import Dettes from "./pages/Dettes.jsx";
@@ -46,8 +47,15 @@ export default function App() {
           <Route path="articles" element={<Articles />} />
           <Route path="caisse" element={<Caisse />} />
           <Route path="achats" element={<Achats />} />
+          <Route path="depenses" element={<Depenses />} />
           <Route path="ventes" element={<Ventes />} />
           <Route path="detail" element={<Detail />} />
           <Route path="dettes" element={<Dettes />} />
           <Route path="stock" element={<Stock />} />
-       
+          <Route path="cloture" element={<Cloture />} />
+          <Route path="parametres" element={<Parametres />} />
+        </Route>
+      </Routes>
+    </HashRouter>
+  );
+}
