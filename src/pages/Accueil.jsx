@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useStore } from "../store.jsx";
+import DepenseForm from "../components/DepenseForm.jsx";
 import { Kpi, StaleBanner, StartDayForm } from "../components/ui.jsx";
 import { dayStats, dueCount, tiroirJour } from "../lib/data.js";
 import { dl, fm, hm } from "../lib/format.js";
@@ -8,6 +10,7 @@ const TILES = [["/ventes", "Ventes", "Vendre un article"], ["/achats", "Achats",
 
 export default function Accueil() {
   const { S, c, J, taux } = useStore();
+  const [showDep, setShowDep] = useState(false);
   const due = dueCount(S);
   const s = J && dayStats(S, J, c);
   const ca = c.caIn + c.tp; // chiffre d'affaires = argent ajouté en caisse + bénéfices cumulés
@@ -37,6 +40,16 @@ export default function Accueil() {
             <div className="row"><b>Journée ouverte</b><span className="mu">depuis {hm(J.o)}</span></div>
             <div className="mu">{dl(J.o)}</div>
             <Link className="btn" to="/cloture">Clôturer la journée</Link>
+          </div>
+          <div className="card">
+            {showDep ? (
+              <>
+                <b>Nouvelle dépense</b>
+                <DepenseForm onDone={() => setShowDep(false)} onCancel={() => setShowDep(false)} />
+              </>
+            ) : (
+              <button style={{ marginTop: 0 }} onClick={() => setShowDep(true)}>Enregistrer une dépense</button>
+            )}
           </div>
           <div className="grid">
             <Kpi big label="Chiffre d’affaires" amount={ca} sub={`Argent ajouté ${fm(c.caIn)} + bénéfices cumulés ${fm(c.tp)}`} />
