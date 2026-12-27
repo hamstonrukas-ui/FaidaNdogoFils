@@ -16,6 +16,7 @@ import Stock from "./pages/Stock.jsx";
 import Cloture from "./pages/Cloture.jsx";
 import Parametres from "./pages/Parametres.jsx";
 import Menu from "./pages/Menu.jsx";
+import Objectifs from "./pages/Objectifs.jsx";
 import { NOM } from "./lib/brand.js";
 
 const Plain = ({ children }) => <main><h1>{NOM}</h1>{children}</main>;
@@ -57,6 +58,7 @@ export default function App() {
           <Route path="cloture" element={<Cloture />} />
           <Route path="parametres" element={<Parametres />} />
           <Route path="menu" element={<Menu />} />
+          <Route path="objectifs" element={<Objectifs />} />
         </Route>
       </Routes>
     </HashRouter>
