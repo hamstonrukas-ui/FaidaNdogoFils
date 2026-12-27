@@ -20,6 +20,9 @@ export const SECTIONS = [
     ["/articles", "Articles", "Créer, fixer les prix", "list"],
     ["/journees", "Journées", "Historique", "calendar"],
   ] },
+  { titre: "Vision", items: [
+    ["/objectifs", "Objectifs", "Vision et projection 2027", "target"],
+  ] },
   { titre: "Réglages", items: [
     ["/parametres", "Paramètres", "Taux de change", "sliders"],
   ] },
