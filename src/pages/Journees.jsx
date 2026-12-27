@@ -25,6 +25,8 @@ function Detail({ j }) {
         <Kpi label="Ventes" amount={s.tot} />
         <Kpi label="Bénéfice" amount={s.ben} />
         <Kpi label="Achats" amount={s.ach} />
+        <Kpi label="Dépenses" amount={s.dep} />
+        <Kpi label="Bénéfice net" amount={s.ben - s.dep} />
       </div>
       {!open && (
         <>
@@ -41,6 +43,8 @@ function Detail({ j }) {
       {s.vs.length ? <div className="card">{s.vs.map((v) => <Li key={v.id} a={<>{art(S, v.a)?.n ?? "?"} × {qf(v.q)} <span className="mu">{mode(v)}</span></>} amount={v.q * v.p} />)}</div> : <p className="mu">Aucune vente.</p>}
       <h2>Achats</h2>
       {s.ops.length ? <div className="card">{s.ops.map((o) => <Li key={o.id} a={<>{o.i || "Achat"} <span className="mu">{o.src === "apport" ? "apport externe" : "caisse"} · {o.status}</span></>} amount={o.m} />)}</div> : <p className="mu">Aucun achat.</p>}
+      <h2>Dépenses</h2>
+      {s.deps.length ? <div className="card">{s.deps.map((x) => <Li key={x.id} a={<>{x.cat}{x.i ? " · " + x.i : ""} <span className="mu">{x.src === "tiroir" ? "tiroir" : "caisse"}</span></>} amount={x.m} />)}</div> : <p className="mu">Aucune dépense.</p>}
       <h2>Mouvements de caisse</h2>
       {s.mv.length ? <div className="card">{s.mv.map((x) => <Li key={x.id} a={x.i || "Entrée"} amount={x.m} signed />)}</div> : <p className="mu">Aucun mouvement.</p>}
       {!open && j.stock && Object.keys(j.stock).length > 0 && (
