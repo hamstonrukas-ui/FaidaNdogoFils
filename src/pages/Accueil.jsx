@@ -1,82 +1,89 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useStore } from "../store.jsx";
-import DepenseForm from "../components/DepenseForm.jsx";
-import { Kpi, StaleBanner, StartDayForm } from "../components/ui.jsx";
-import { dayStats, dueCount, tiroirJour } from "../lib/data.js";
-import { dl, fm, hm } from "../lib/format.js";
-import { Icon } from "../components/Icon.jsx";
-import { SECTIONS } from "../lib/brand.js";
+import { CurSelect, Money } from "../components/ui.jsx";
+import { convText, qf, toFcStr } from "../lib/format.js";
+import { applyArticle, applyPrice, checkArticle, checkPrice } from "../lib/actions.js";
+import { GROUPES, grouper } from "../lib/classement.js";
 
-// Accès rapide (le menu complet est dans l'onglet « Menu »)
-const FAST = ["/ventes", "/achats", "/dettes", "/depenses", "/stock", "/cloture"];
-const ITEMS = SECTIONS.flatMap((x) => x.items).filter((it) => FAST.includes(it[0]));
+export default function Articles() {
+  const { S, c, taux, mutate, notify } = useStore();
+  const [f, setF] = useState({ n: "", u: "", pv: "" });
+  const [cur, setCur] = useState("FC");
+  const [edit, setEdit] = useState(null); // { id, v } : prix en cours de modification
+  const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
+  // le montant déjà tapé suit la devise choisie
+  const changeCur = (next) => {
+    setF((p) => ({ ...p, pv: convText(p.pv, cur, next, taux) }));
+    setEdit((e) => (e ? { ...e, v: convText(e.v, cur, next, taux) } : e));
+    setCur(next);
+  };
+  const submit = () => {
+    const g = { ...f, pv: toFcStr(f.pv, cur, taux) };
+    const e = checkArticle(S, g);
+    if (e) return notify(e);
+    mutate((n) => applyArticle(n, g));
+    setF({ n: "", u: "", pv: "" });
+  };
+  const savePrice = () => {
+    const v = toFcStr(edit.v, cur, taux);
+    const e = checkPrice(v);
+    if (e) return notify(e);
+    mutate((n) => applyPrice(n, edit.id, v));
+    setEdit(null);
+  };
 
-export default function Accueil() {
-  const { S, c, J, taux } = useStore();
-  const [showDep, setShowDep] = useState(false);
-  const due = dueCount(S);
-  const s = J && dayStats(S, J, c);
-  const ca = c.caIn + c.tp; // chiffre d'affaires = argent ajouté en caisse + bénéfices cumulés
+  const groupes = grouper(S, c.rows);
+  const carte = (r, lib) => {
+    return (
+      <div className="card" key={r.a.id}>
+        <div className="row"><b>{r.a.n}</b><span className={"mu " + (r.q <= 0 ? "z" : "")}>{qf(r.q)} {r.a.u} en stock</span></div>
+        {edit?.id === r.a.id ? (
+          <>
+            <CurSelect cur={cur} setCur={changeCur} />
+            <label>{lib} potentiel d’une unité ({cur})</label>
+            <input type="number" inputMode="decimal" step="0.01" value={edit.v} onChange={(e) => setEdit({ id: edit.id, v: e.target.value })} placeholder="Laissez vide pour effacer le prix" />
+            <button className="sm" onClick={savePrice}>Enregistrer</button>
+            <button className="sm ghost" onClick={() => setEdit(null)}>Annuler</button>
+          </>
+        ) : (
+          <>
+            <div className="row" style={{ marginTop: 4 }}>
+              <span className="mu">{lib} potentiel</span>
+              {r.a.pv != null ? <b className="num"><Money v={r.a.pv} /></b> : <span className="mu">non défini</span>}
+            </div>
+            <button className="sm ghost" onClick={() => { setCur("FC"); setEdit({ id: r.a.id, v: r.a.pv != null ? String(r.a.pv) : "" }); }}>
+              {r.a.pv != null ? "Modifier le prix" : "Définir le prix"}
+            </button>
+          </>
+        )}
+      </div>
+    );
+  };
+
   return (
     <>
-      <h1>Accueil</h1>
-      <StaleBanner />
-      {!taux && <div className="msg warn">Le taux de change n’est pas défini : les montants en dollars ne s’affichent pas. <Link to="/parametres">Définir le taux</Link></div>}
-      {due > 0 && <div className="msg warn">{due} dette(s) à réclamer aujourd’hui ou en retard. <Link to="/dettes">Voir les dettes</Link></div>}
-      {!J ? (
-        <>
-          <div className="card">
-            <b>Aucune journée ouverte</b>
-            <p className="mu">En arrivant au magasin, commencez la journée. Les ventes et les achats y seront classés, puis vous la clôturerez le soir.</p>
-            <StartDayForm />
-          </div>
-          <div className="grid">
-            <Kpi big label="Chiffre d’affaires" amount={ca} sub={`Argent ajouté ${fm(c.caIn)} + bénéfices cumulés ${fm(c.tp)}`} />
-            <Kpi label="Argent en caisse" amount={c.caisse} />
-            <Kpi label="À encaisser (dettes)" amount={c.dette} />
-            <Kpi label="Valeur du stock" amount={c.sv} />
-          </div>
-        </>
-      ) : (
-        <>
-          <div className="card open">
-            <div className="row"><b>Journée ouverte</b><span className="mu">depuis {hm(J.o)}</span></div>
-            <div className="mu">{dl(J.o)}</div>
-            {showDep ? (
-              <>
-                <h3>Nouvelle dépense</h3>
-                <DepenseForm onDone={() => setShowDep(false)} onCancel={() => setShowDep(false)} />
-              </>
-            ) : (
-              <div className="actions">
-                <Link className="btn" to="/cloture">Clôturer la journée</Link>
-                <button className="ghost" onClick={() => setShowDep(true)}>Enregistrer une dépense</button>
-              </div>
-            )}
-          </div>
-          <div className="grid">
-            <Kpi big label="Chiffre d’affaires" amount={ca} sub={`Argent ajouté ${fm(c.caIn)} + bénéfices cumulés ${fm(c.tp)}`} />
-            <Kpi label="Argent en caisse" amount={c.caisse} />
-            <Kpi label="Ventes du jour" amount={s.tot} />
-            {J.fo != null && <Kpi label="Tiroir du jour" amount={tiroirJour(S, J)} sub={`Fond de change ${fm(J.fo)} + ventes encaissées`} />}
-            <Kpi label="Bénéfice du jour" amount={s.ben} />
-            <Kpi label="Achats du jour" amount={s.ach} />
-            <Kpi label="Dépenses du jour" amount={s.dep} />
-            <Kpi label="À encaisser (dettes)" amount={c.dette} />
-          </div>
-        </>
-      )}
-      <h2>Accès rapide</h2>
-      <div className="tiles">
-        {ITEMS.map(([to, t, d, ic]) => (
-          <Link key={to} className="tile ic" to={to}>
-            <span className="ico"><Icon name={ic} /></span>
-            <span className="tt"><b>{t}</b><small>{d}</small></span>
-          </Link>
-        ))}
+      <h1>Articles</h1>
+      <div className="card">
+        <label>Nom de l’article</label>
+        <input value={f.n} onChange={set("n")} placeholder="Ex. Riz 25 kg" />
+        <label>Unité</label>
+        <input list="unites" value={f.u} onChange={set("u")} placeholder="pièce, sac, carton, kg…" />
+        <datalist id="unites">{["pièce", "sac", "carton", "kg", "litre", "paquet", "sachet"].map((u) => <option key={u} value={u} />)}</datalist>
+        <CurSelect cur={cur} setCur={changeCur} />
+        <label>Prix de gros potentiel ({cur}), facultatif</label>
+        <input type="number" inputMode="decimal" step="0.01" value={f.pv} onChange={set("pv")} placeholder="Prix indicatif d’une unité" />
+        <div className="mu" style={{ marginTop: 4 }}>C’est un prix indicatif. Le prix réel est saisi à chaque vente.</div>
+        <button onClick={submit}>Créer l’article</button>
       </div>
-      <p style={{ textAlign: "center" }}><Link to="/menu">Voir tout le menu</Link></p>
+      {c.rows.length === 0 && <p className="mu">Aucun article. Commencez par créer ceux que vous achetez et vous vendez.</p>}
+      {GROUPES.map(([k, titre, lib]) => (
+        <section key={k}>
+          <h2>{titre} · {groupes[k].length}</h2>
+          {k === "detail" && <p className="mu">Ils se créent dans la page <Link to="/detail">Détail</Link>, en ouvrant un article en gros.</p>}
+          {groupes[k].length === 0 ? (k === "gros" ? <p className="mu">Aucun article en gros.</p> : null) : groupes[k].map((r) => carte(r, lib))}
+        </section>
+      ))}
     </>
   );
 }
