@@ -1,4 +1,4 @@
-import { HashRouter, Route, Routes } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { configError, configured, sb } from "./lib/supabase.js";
 import { useStore } from "./store.jsx";
 import Layout from "./components/Layout.jsx";
@@ -59,6 +59,7 @@ export default function App() {
           <Route path="parametres" element={<Parametres />} />
           <Route path="menu" element={<Menu />} />
           <Route path="objectifs" element={<Objectifs />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     </HashRouter>
