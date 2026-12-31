@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useStore } from "../store.jsx";
+import { ArticleSelect } from "../components/Recherche.jsx";
 import { CurSelect, DelButton, Kpi, Money, NoDay, StaleBanner } from "../components/ui.jsx";
 import { art } from "../lib/data.js";
 import { dt, fm, qf, toFcStr } from "../lib/format.js";
@@ -31,10 +32,7 @@ function RecvForm({ o, init, onSubmit, onCancel }) {
         return (
           <div style={{ marginTop: 10 }} key={i}>
             <div className="line">
-              <select value={l.a} onChange={(e) => setLine(i, "a", e.target.value)}>
-                <option value="">Article</option>
-                {S.articles.map((a) => <option key={a.id} value={a.id}>{a.n}</option>)}
-              </select>
+              <div style={{ gridColumn: "1 / -1" }}><ArticleSelect value={l.a} onPick={(id) => setLine(i, "a", id)} items={S.articles.map((a) => ({ a }))} /></div>
               <input type="number" inputMode="decimal" placeholder="Qté" value={l.q} onChange={(e) => setLine(i, "q", e.target.value)} />
               <input type="number" inputMode="decimal" placeholder={mode === "unit" ? "Prix unité" : "Prix total"} value={l.c} onChange={(e) => setLine(i, "c", e.target.value)} />
             </div>
