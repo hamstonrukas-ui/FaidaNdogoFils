@@ -3,9 +3,10 @@ import { Link } from "react-router-dom";
 import { useStore } from "../store.jsx";
 import DepenseForm from "../components/DepenseForm.jsx";
 import { Kpi, Money, StaleBanner, StartDayForm } from "../components/ui.jsx";
-import { dayStats, dueCount, tiroirJour } from "../lib/data.js";
+import { dayStats, dueCount, etagereOf, reserveOf, tiroirJour } from "../lib/data.js";
 import { dl, fm, hm, qf } from "../lib/format.js";
 import { Icon } from "../components/Icon.jsx";
+import { JOUR_CONTROLE } from "../lib/controle.js";
 import { MOIS, getObjectif, realise } from "../lib/objectifs.js";
 import { GROUPES, chercher, grouper } from "../lib/classement.js";
 import { SECTIONS } from "../lib/brand.js";
@@ -21,6 +22,7 @@ export default function Accueil() {
   const due = dueCount(S);
   const s = J && dayStats(S, J, c);
   const now = new Date(), objMois = getObjectif(S, now.getFullYear(), "mois", now.getMonth() + 1);
+  const vides = c.rows.filter((r) => reserveOf(S, c, r.a.id) > 0 && etagereOf(S, c, r.a.id) <= 0);
   const searching = q.trim() !== "";
   const groupes = grouper(S, chercher(c.rows, q));
   const trouves = groupes.gros.length + groupes.detail.length;
@@ -31,6 +33,8 @@ export default function Accueil() {
       <StaleBanner />
       {!taux && <div className="msg warn">Le taux de change n’est pas défini : les montants en dollars ne s’affichent pas. <Link to="/parametres">Définir le taux</Link></div>}
       {due > 0 && <div className="msg warn">{due} dette(s) à réclamer aujourd’hui ou en retard. <Link to="/dettes">Voir les dettes</Link></div>}
+      {vides.length > 0 && <div className="msg warn">Étagère vide : {vides.map((r) => r.a.n).join(", ")}. <Link to="/detail">Recharger depuis le stock détails</Link></div>}
+      {now.getDay() === JOUR_CONTROLE && !(S.controles || []).some((x) => new Date(x.d).toDateString() === now.toDateString()) && <div className="msg warn">C’est jeudi : grand jour de contrôle. <Link to="/controle">Faire le contrôle</Link></div>}
       {!J ? (
         <>
           <div className="card">
