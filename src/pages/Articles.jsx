@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useStore } from "../store.jsx";
+import { SearchBox } from "../components/Recherche.jsx";
 import { CurSelect, Money } from "../components/ui.jsx";
 import { convText, qf, toFcStr } from "../lib/format.js";
 import { applyArticle, applyPrice, checkArticle, checkPrice } from "../lib/actions.js";
-import { GROUPES, grouper } from "../lib/classement.js";
+import { GROUPES, chercher, grouper } from "../lib/classement.js";
 
 export default function Articles() {
   const { S, c, taux, mutate, notify } = useStore();
   const [f, setF] = useState({ n: "", u: "", pv: "" });
   const [cur, setCur] = useState("FC");
+  const [q, setQ] = useState("");
   const [edit, setEdit] = useState(null); // { id, v } : prix en cours de modification
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
   // le montant déjà tapé suit la devise choisie
@@ -33,7 +35,7 @@ export default function Articles() {
     setEdit(null);
   };
 
-  const groupes = grouper(S, c.rows);
+  const groupes = grouper(S, chercher(c.rows, q));
   const carte = (r, lib) => {
     return (
       <div className="card" key={r.a.id}>
@@ -77,6 +79,7 @@ export default function Articles() {
         <button onClick={submit}>Créer l’article</button>
       </div>
       {c.rows.length === 0 && <p className="mu">Aucun article. Commencez par créer ceux que vous achetez et vous vendez.</p>}
+      {c.rows.length > 0 && <SearchBox q={q} setQ={setQ} />}
       {GROUPES.map(([k, titre, lib]) => (
         <section key={k}>
           <h2>{titre} · {groupes[k].length}</h2>
