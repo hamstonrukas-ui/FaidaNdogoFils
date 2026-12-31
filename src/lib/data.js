@@ -1,9 +1,13 @@
 // Calculs : caisse, stock par lots (le plus ancien vendu en premier), bénéfice, statistiques d'une journée
-export const emptyS = () => ({ articles: [], ca: [], ops: [], ventes: [], details: [], journees: [], depenses: [], params: { id: null, taux: null, d: null } });
+export const emptyS = () => ({ articles: [], ca: [], ops: [], ventes: [], details: [], journees: [], depenses: [], reserves: [], params: { id: null, taux: null, d: null } });
 export const openDay = (S) => S.journees.find((j) => !j.f) || null;
 export const lastClosed = (S) => S.journees.filter((j) => j.f).sort((a, b) => b.f - a.f)[0] || null;
 export const art = (S, id) => S.articles.find((a) => a.id === id);
 export const stockOf = (c, id) => c.rows.find((x) => x.a.id === id) || { q: 0, avg: 0 };
+// Stock détails : le stock total d'un article = étagère (vendable) + réserve. Seuls les mouvements de la réserve sont notés.
+export const reserveNote = (S, id) => Math.round((S.reserves || []).filter((x) => x.a === id).reduce((t, x) => t + x.q, 0) * 1e4) / 1e4;
+export const reserveOf = (S, c, id) => Math.max(0, Math.min(reserveNote(S, id), stockOf(c, id).q));
+export const etagereOf = (S, c, id) => Math.max(0, Math.round((stockOf(c, id).q - reserveOf(S, c, id)) * 1e4) / 1e4);
 export const canDel = (J, x) => !!J && x.j === J.id;
 export const isStale = (J) => !!J && new Date(J.o).toDateString() !== new Date().toDateString();
 export function dueCount(S) {
