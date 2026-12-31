@@ -1,13 +1,16 @@
-import { Link } from "react-router-dom";
+ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useStore } from "../store.jsx";
+import { SearchBox } from "../components/Recherche.jsx";
+import { chercher } from "../lib/classement.js";
 import { CurSelect, Li, Money, StartDayForm } from "../components/ui.jsx";
-import { lastClosed, dayStats } from "../lib/data.js";
+import { lastClosed, dayStats, reserveOf } from "../lib/data.js";
 import { dl, fm, hm, qf, toFcStr } from "../lib/format.js";
 import { applySeal, checkCloCheck, checkCloNext, checkSeal, cloCalc, initClo } from "../lib/actions.js";
 
 export default function Cloture() {
   const { S, c, J, taux, clo: stored, setClo, mutate, notify } = useStore();
+  const [q, setQ] = useState("");
   const [cashCur, setCashCur] = useState("FC");
   const clo = stored || initClo();
   const set = (p) => setClo((prev) => ({ ...(prev || initClo()), ...p }));
@@ -35,10 +38,11 @@ export default function Cloture() {
         {head}
         <div className="card">
           <div className="mu">Étape 1 sur 2 : comptez le stock physique de chaque article. Une baisse par rapport au stock du système signale une vente non enregistrée.</div>
-          {c.rows.map((r) => (
+          <div style={{ marginTop: 12 }}><SearchBox q={q} setQ={setQ} /></div>
+          {chercher(c.rows, q).map((r) => (
             <div style={{ marginTop: 12 }} key={r.a.id}>
               <div className="row"><b>{r.a.n}</b><span className="mu">hier {last?.stock?.[r.a.id] != null ? qf(last.stock[r.a.id]) : "—"} · système {qf(r.q)}</span></div>
-              <input type="number" inputMode="decimal" placeholder={`Stock physique (${r.a.u})`} value={clo.cnt[r.a.id] ?? ""}
+              <input type="number" inputMode="decimal" placeholder={reserveOf(S, c, r.a.id) > 0 ? `Étagère + réserve (${r.a.u})` : `Stock physique (${r.a.u})`} value={clo.cnt[r.a.id] ?? ""}
                 onChange={(e) => { const v = e.target.value; setClo((prev) => { const p = prev || initClo(); return { ...p, cnt: { ...p.cnt, [r.a.id]: v } }; }); }} />
             </div>
           ))}
