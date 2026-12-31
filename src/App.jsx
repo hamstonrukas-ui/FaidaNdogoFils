@@ -17,6 +17,7 @@ import Cloture from "./pages/Cloture.jsx";
 import Parametres from "./pages/Parametres.jsx";
 import Menu from "./pages/Menu.jsx";
 import Objectifs from "./pages/Objectifs.jsx";
+import Controle from "./pages/Controle.jsx";
 import { NOM } from "./lib/brand.js";
 
 const Plain = ({ children }) => <main><h1>{NOM}</h1>{children}</main>;
@@ -58,6 +59,7 @@ export default function App() {
           <Route path="cloture" element={<Cloture />} />
           <Route path="parametres" element={<Parametres />} />
           <Route path="menu" element={<Menu />} />
+          <Route path="controle" element={<Controle />} />
           <Route path="objectifs" element={<Objectifs />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
