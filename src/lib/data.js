@@ -1,5 +1,5 @@
 // Calculs : caisse, stock par lots (le plus ancien vendu en premier), bénéfice, statistiques d'une journée
-export const emptyS = () => ({ articles: [], ca: [], ops: [], ventes: [], details: [], journees: [], depenses: [], reserves: [], params: { id: null, taux: null, d: null } });
+export const emptyS = () => ({ articles: [], ca: [], ops: [], ventes: [], details: [], journees: [], depenses: [], reserves: [], controles: [], params: { id: null, taux: null, d: null } });
 export const openDay = (S) => S.journees.find((j) => !j.f) || null;
 export const lastClosed = (S) => S.journees.filter((j) => j.f).sort((a, b) => b.f - a.f)[0] || null;
 export const art = (S, id) => S.articles.find((a) => a.id === id);
@@ -37,6 +37,7 @@ export function calc(S) {
   });
   S.details.forEach((d) => ev.push({ t: d.d, k: "det", d }));
   S.ventes.forEach((v) => ev.push({ t: v.d, k: "vte", v }));
+  (S.controles || []).forEach((x) => ev.push({ t: x.d, k: "ctl", x }));
   ev.sort((x, y) => x.t - y.t);
   const take = (a, q) => {
     let c = 0;
@@ -54,7 +55,13 @@ export function calc(S) {
   ev.forEach((e) => {
     if (e.k === "lot") add(e.a, e.q, e.c, "Achat");
     else if (e.k === "det") add(e.d.to, e.d.q2, take(e.d.a, e.d.q), "Détail");
-    else {
+    else if (e.k === "ctl") {
+      e.x.lines.forEach((l) => {
+        const diff = l.cnt - l.sys;
+        if (diff > 0) add(l.a, diff, diff * l.u, "Inventaire");
+        else profit[l.a] = (profit[l.a] || 0) - take(l.a, -diff); // manquant : perte au prix d'achat
+      });
+    } else {
       const v = e.v, c2 = take(v.a, v.q), r = v.q * v.p;
       cost[v.id] = c2;
       profit[v.a] = (profit[v.a] || 0) + r - c2;
@@ -67,6 +74,7 @@ export function calc(S) {
   });
   let box = 0; // fonds de change pris en caisse, argent des tiroirs clôturés retourné en caisse
   S.journees.forEach((D) => { if (D.fo != null) { box -= D.fo; if (D.f) box += D.cash || 0; } });
+  (S.controles || []).forEach((x) => (box += x.ec)); // ajustement de caisse après comptage
   let sv = 0, tp = 0;
   const rows = S.articles.map((a) => {
     const L = (lots[a.id] || []).filter((l) => l.left > 1e-9);
