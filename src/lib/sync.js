@@ -2,9 +2,9 @@
 // enregistrée, puis on envoie seulement les lignes ajoutées, modifiées ou supprimées (et on les note au journal).
 import { emptyS } from "./data.js";
 
-export const ORDER = ["articles", "journees", "caisse_mouvements", "depenses", "operations", "operation_lignes", "ventes", "details", "journee_lignes", "parametres", "objectifs", "reserves"];
-const KEYS = { articles: ["id"], journees: ["id"], caisse_mouvements: ["id"], depenses: ["id"], operations: ["id"], operation_lignes: ["operation_id", "rang"], ventes: ["id"], details: ["id"], journee_lignes: ["journee_id", "article_id"], parametres: ["id"], objectifs: ["id"], reserves: ["id"] };
-const ORD = { articles: ["cree_le", "id"], journees: ["ouvert_le", "id"], caisse_mouvements: ["cree_le", "id"], depenses: ["cree_le", "id"], operations: ["cree_le", "id"], operation_lignes: ["operation_id", "rang"], ventes: ["cree_le", "id"], details: ["cree_le", "id"], journee_lignes: ["journee_id", "article_id"], parametres: ["maj_le", "id"], objectifs: ["annee", "periode", "id"], reserves: ["cree_le", "id"] };
+export const ORDER = ["articles", "journees", "caisse_mouvements", "depenses", "operations", "operation_lignes", "ventes", "details", "journee_lignes", "parametres", "objectifs", "reserves", "controles"];
+const KEYS = { articles: ["id"], journees: ["id"], caisse_mouvements: ["id"], depenses: ["id"], operations: ["id"], operation_lignes: ["operation_id", "rang"], ventes: ["id"], details: ["id"], journee_lignes: ["journee_id", "article_id"], parametres: ["id"], objectifs: ["id"], reserves: ["id"], controles: ["id"] };
+const ORD = { articles: ["cree_le", "id"], journees: ["ouvert_le", "id"], caisse_mouvements: ["cree_le", "id"], depenses: ["cree_le", "id"], operations: ["cree_le", "id"], operation_lignes: ["operation_id", "rang"], ventes: ["cree_le", "id"], details: ["cree_le", "id"], journee_lignes: ["journee_id", "article_id"], parametres: ["maj_le", "id"], objectifs: ["annee", "periode", "id"], reserves: ["cree_le", "id"], controles: ["cree_le", "id"] };
 
 // Les tables de l'application commencent par "mg_" pour ne jamais entrer en conflit avec d'autres tables du projet
 const TBL = (t) => "mg_" + t;
@@ -31,6 +31,7 @@ export function toRows(D) {
   (D.depenses || []).forEach((x) => T.depenses.push({ id: x.id, journee_id: x.j || null, montant: R(x.m), categorie: x.cat || "", motif: x.i || "", source: x.src === "tiroir" ? "tiroir" : "caisse", cree_le: iso(x.d) }));
   (D.objectifs || []).forEach((x) => T.objectifs.push({ id: x.id, annee: x.a, type: x.t, periode: x.p, objectif: x.o || "", strategie: x.s || "", cible: N(x.c), maj_le: iso(x.d || 0) }));
   (D.reserves || []).forEach((x) => T.reserves.push({ id: x.id, journee_id: x.j || null, article_id: x.a, quantite: R(x.q), detail_id: x.det || "", cree_le: iso(x.d) }));
+  (D.controles || []).forEach((x) => T.controles.push({ id: x.id, attendu: R(x.exp), compte: R(x.cash), ecart: R(x.ec), conclusion: x.note || "", lignes: x.lines.map((l) => ({ a: l.a, sys: R(l.sys), cnt: R(l.cnt), u: R(l.u) })), cree_le: iso(x.d) }));
   if (D.params && D.params.taux > 0) T.parametres.push({ id: D.params.id, taux: R(D.params.taux), maj_le: iso(D.params.d || Date.now()) });
   return T;
 }
@@ -59,6 +60,7 @@ export function fromRows(T) {
     depenses: T.depenses.map((x) => tag({ id: x.id, m: Number(x.montant), cat: x.categorie || "", i: x.motif || "", src: x.source, d: ms(x.cree_le) }, x)),
     objectifs: T.objectifs.map((x) => { const o = { id: x.id, a: x.annee, t: x.type, p: x.periode, o: x.objectif || "", s: x.strategie || "", d: ms(x.maj_le) }; if (x.cible != null) o.c = Number(x.cible); return o; }),
     reserves: T.reserves.map((x) => tag({ id: x.id, a: x.article_id, q: Number(x.quantite), det: x.detail_id || "", d: ms(x.cree_le) }, x)),
+    controles: T.controles.map((x) => ({ id: x.id, d: ms(x.cree_le), note: x.conclusion || "", exp: Number(x.attendu), cash: Number(x.compte), ec: Number(x.ecart), lines: x.lignes || [] })),
     params: (() => { const p = T.parametres[T.parametres.length - 1]; return p ? { id: p.id, taux: Number(p.taux), d: ms(p.maj_le) } : { id: null, taux: null, d: null }; })(),
   };
 }
