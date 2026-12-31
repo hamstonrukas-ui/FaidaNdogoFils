@@ -140,13 +140,13 @@ export function checkDetail(S, c, J, f) {
 }
 
 /* ----- Stock détails : réserve → étagère ----- */
-const moveReserve = (n, J, a, q, det = "") => (n.reserves = n.reserves || []).push({ id: uid(), a, q, det, d: Date.now(), j: J.id });
+const moveReserve = (n, J, a, q, det = "") => (n.reserves = n.reserves || []).push({ id: uid(), a, q, det, d: Date.now(), j: J?.id });
 // Si le stock total devient plus petit que la réserve (article ouvert, vente retrouvée), la réserve est ajustée
-function trimReserve(n, J) {
+export function trimReserve(n, J, det = "") {
   const c = calc(n);
   n.articles.forEach((a) => {
     const extra = reserveNote(n, a.id) - stockOf(c, a.id).q;
-    if (extra > 1e-9) moveReserve(n, J, a.id, -extra);
+    if (extra > 1e-9) moveReserve(n, J, a.id, -extra, det);
   });
 }
 export function checkSortie(S, c, J, a, q) {
@@ -181,6 +181,11 @@ export function checkDel(S, c, J, kind, id) {
     const o = S.ops.find((e) => e.id === id);
     return !o || o.status !== "en cours" ? LOCKED : null;
   }
+  if (kind === "ctl") {
+    const x = (S.controles || []).find((e) => e.id === id);
+    if (!x || S.journees.some((j) => j.o > x.d) || (S.controles || []).some((e) => e.d > x.d)) return "Seul le dernier contrôle peut être annulé, avant de commencer une nouvelle journée.";
+    return null;
+  }
   const L = kind === "res" ? S.reserves || [] : kind === "ca" ? S.ca : kind === "vente" ? S.ventes : kind === "dep" ? S.depenses || [] : S.details;
   const x = L.find((e) => e.id === id);
   if (!x || !J || x.j !== J.id) return LOCKED;
@@ -198,9 +203,9 @@ export function checkDel(S, c, J, kind, id) {
   return null;
 }
 export function applyDel(n, kind, id) {
-  const key = { op: "ops", ca: "ca", vente: "ventes", det: "details", res: "reserves", dep: "depenses" }[kind];
+  const key = { op: "ops", ca: "ca", vente: "ventes", det: "details", res: "reserves", ctl: "controles", dep: "depenses" }[kind];
   n[key] = n[key].filter((e) => e.id !== id);
-  if (kind === "det") n.reserves = (n.reserves || []).filter((x) => x.det !== id);
+  if (kind === "det" || kind === "ctl") n.reserves = (n.reserves || []).filter((x) => x.det !== id);
 }
 
 /* ----- Clôture de la journée ----- */
