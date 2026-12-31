@@ -1,7 +1,7 @@
 // Règles de gestion. Chaque action a deux parties :
 //  - check...(...) : vérifie et renvoie un message d'erreur (ou null)
 //  - apply...(n, ...) : modifie la copie des données "n"
-import { calc, dayStats, recetteJour, sortiesTiroir, stockOf, tiroirJour } from "./data.js";
+import { calc, dayStats, etagereOf, recetteJour, reserveNote, reserveOf, sortiesTiroir, stockOf, tiroirJour } from "./data.js";
 import { fm, qf, uid } from "./format.js";
 
 const NO_DAY = "Commencez d’abord la journée.";
@@ -111,12 +111,14 @@ export function checkReopen(J, o) {
 export function applyReopen(n, id) { n.ops.find((x) => x.id === id).status = "en cours"; } // les lignes sont gardées pour être corrigées
 
 /* ----- Ventes ----- */
-export function checkVente(c, J, f) {
+export function checkVente(S, c, J, f) {
   if (!J) return NO_DAY;
   const q = parseFloat(f.q), p = parseFloat(f.p), st = stockOf(c, f.a).q;
   if (!f.a) return "Choisissez un article en stock.";
   if (!(q > 0) || !(p >= 0) || f.p === "") return "Entrez la quantité et le prix de vente.";
   if (q > st + 1e-9) return `Stock insuffisant : il reste ${qf(st)}.`;
+  const et = etagereOf(S, c, f.a);
+  if (q > et + 1e-9) return `Il reste ${qf(et)} sur l’étagère. Sortez d’abord du stock détails (page Détail).`;
   if (f.mode === "dette" && !f.client.trim()) return "Écrivez le nom du client qui doit l’argent.";
   return null;
 }
@@ -133,13 +135,37 @@ export function checkDetail(S, c, J, f) {
   if (q > st + 1e-9) return `Stock insuffisant : il reste ${qf(st)}.`;
   const t = S.articles.find((x) => x.n.toLowerCase() === f.nom.trim().toLowerCase());
   if (t && t.id === f.a) return "Le nouvel article doit être différent de l’article ouvert.";
+  if (f.et != null && f.et !== "" && !(parseFloat(f.et) >= 0 && parseFloat(f.et) <= q2 + 1e-9)) return `La quantité pour l’étagère doit être entre 0 et ${qf(q2)}.`;
   return null;
 }
+
+/* ----- Stock détails : réserve → étagère ----- */
+const moveReserve = (n, J, a, q, det = "") => (n.reserves = n.reserves || []).push({ id: uid(), a, q, det, d: Date.now(), j: J.id });
+// Si le stock total devient plus petit que la réserve (article ouvert, vente retrouvée), la réserve est ajustée
+function trimReserve(n, J) {
+  const c = calc(n);
+  n.articles.forEach((a) => {
+    const extra = reserveNote(n, a.id) - stockOf(c, a.id).q;
+    if (extra > 1e-9) moveReserve(n, J, a.id, -extra);
+  });
+}
+export function checkSortie(S, c, J, a, q) {
+  if (!J) return NO_DAY;
+  const x = parseFloat(q), r = reserveOf(S, c, a);
+  if (!(x > 0)) return "Entrez la quantité à mettre sur l’étagère.";
+  if (x > r + 1e-9) return `Le stock détails ne contient que ${qf(r)}.`;
+  return null;
+}
+export const applySortie = (n, J, a, q) => moveReserve(n, J, a, -parseFloat(q));
 export function applyDetail(n, J, f) {
   const nom = f.nom.trim();
   let t = n.articles.find((x) => x.n.toLowerCase() === nom.toLowerCase());
   if (!t) { t = { id: uid(), n: nom, u: f.u.trim() || "pièce", d: Date.now() }; n.articles.push(t); }
-  n.details.push({ id: uid(), a: f.a, q: parseFloat(f.q), to: t.id, q2: parseFloat(f.q2), d: Date.now(), j: J.id });
+  const id = uid(), q2 = parseFloat(f.q2);
+  n.details.push({ id, a: f.a, q: parseFloat(f.q), to: t.id, q2, d: Date.now(), j: J.id });
+  const garde = f.et == null || f.et === "" ? 0 : q2 - parseFloat(f.et); // champ vide : tout va sur l'étagère
+  if (garde > 1e-9) moveReserve(n, J, t.id, garde, id);
+  trimReserve(n, J);
 }
 
 /* ----- Dettes ----- */
@@ -155,9 +181,14 @@ export function checkDel(S, c, J, kind, id) {
     const o = S.ops.find((e) => e.id === id);
     return !o || o.status !== "en cours" ? LOCKED : null;
   }
-  const L = kind === "ca" ? S.ca : kind === "vente" ? S.ventes : kind === "dep" ? S.depenses || [] : S.details;
+  const L = kind === "res" ? S.reserves || [] : kind === "ca" ? S.ca : kind === "vente" ? S.ventes : kind === "dep" ? S.depenses || [] : S.details;
   const x = L.find((e) => e.id === id);
   if (!x || !J || x.j !== J.id) return LOCKED;
+  if (kind === "det") {
+    const n = structuredClone(S);
+    applyDel(n, kind, id);
+    if (reserveNote(n, x.to) < -1e-9) return "Impossible : des unités de ce détail sont déjà sorties du stock détails. Annulez d’abord ces sorties.";
+  }
   if (kind === "ca" || kind === "vente") {
     const n = structuredClone(S);
     applyDel(n, kind, id);
@@ -167,8 +198,9 @@ export function checkDel(S, c, J, kind, id) {
   return null;
 }
 export function applyDel(n, kind, id) {
-  const key = { op: "ops", ca: "ca", vente: "ventes", det: "details", dep: "depenses" }[kind];
+  const key = { op: "ops", ca: "ca", vente: "ventes", det: "details", res: "reserves", dep: "depenses" }[kind];
   n[key] = n[key].filter((e) => e.id !== id);
+  if (kind === "det") n.reserves = (n.reserves || []).filter((x) => x.det !== id);
 }
 
 /* ----- Clôture de la journée ----- */
@@ -213,6 +245,7 @@ export function applySeal(n, J, k, clo) {
   // avec un tiroir : fond de change + recette attendus ; tout l'argent compté retourne en caisse (sans ajustement)
   const exp = (drawer ? Jn.fo : 0) + recetteJour(n, Jn).total - (drawer ? sortiesTiroir(n, Jn) : 0), ec = cash - exp;
   if (!drawer && Math.abs(ec) >= 0.005) n.ca.push({ id: uid(), m: ec, i: "Écart de clôture", adj: true, d: b + i++, j: J.id });
+  trimReserve(n, J);
   const s = dayStats(n, Jn, calc(n)), st = {};
   Object.keys(clo.cnt).forEach((a) => (st[a] = parseFloat(clo.cnt[a])));
   Object.assign(Jn, { f: b + i + 1, tot: s.tot, ach: s.ach, ben: s.ben, exp, cash, ec, note: clo.note.trim(), stock: st });
