@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useStore } from "../store.jsx";
+import { ArticleSelect } from "../components/Recherche.jsx";
 import { CurSelect, DelButton, Kpi, Money, NoDay, StaleBanner } from "../components/ui.jsx";
-import { art, dayStats } from "../lib/data.js";
+import { art, dayStats, etagereOf, reserveOf } from "../lib/data.js";
 import { convText, fm, hm, qf, toFcStr, usdText } from "../lib/format.js";
 import { applyVente, checkVente } from "../lib/actions.js";
 
@@ -24,7 +25,7 @@ export default function Ventes() {
   const av = c.rows.filter((r) => r.q > 0), s = dayStats(S, J, c), sel = f.a ? art(S, f.a) : null;
   const submit = () => {
     const g = { ...f, p: toFcStr(f.p, cur, taux) };
-    const e = checkVente(c, J, g);
+    const e = checkVente(S, c, J, g);
     if (e) return notify(e);
     mutate((n) => applyVente(n, J, g));
     setF(EMPTY);
@@ -35,10 +36,8 @@ export default function Ventes() {
       <StaleBanner />
       <div className="card">
         <label>Article</label>
-        <select value={f.a} onChange={pickArticle}>
-          <option value="">Article en stock</option>
-          {av.map((r) => <option key={r.a.id} value={r.a.id}>{r.a.n} (reste {qf(r.q)})</option>)}
-        </select>
+        <ArticleSelect value={f.a} onPick={(id) => pickArticle({ target: { value: id } })}
+          items={av.map((r) => ({ a: r.a, info: reserveOf(S, c, r.a.id) > 0 ? `étagère ${qf(etagereOf(S, c, r.a.id))}, réserve ${qf(reserveOf(S, c, r.a.id))}` : `reste ${qf(r.q)}` }))} />
         <label>Quantité</label>
         <input type="number" inputMode="decimal" value={f.q} onChange={set("q")} />
         <CurSelect cur={cur} setCur={changeCur} />
