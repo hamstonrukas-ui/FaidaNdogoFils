@@ -1,55 +1,46 @@
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { useStore } from "../store.jsx";
-import { Li } from "../components/ui.jsx";
-import { ArticleSelect } from "../components/Recherche.jsx";
-import { historique } from "../lib/historique.js";
-import { art } from "../lib/data.js";
-import { dt, fm, hm, qf } from "../lib/format.js";
+// Historique d'un article : achats, ventes, détails, réserve, contrôles, avec le stock restant après chaque mouvement.
+import { art } from "./data.js";
+import { fm, qf } from "./format.js";
 
-const FILTRES = [["", "Tous les mouvements"], ["achat", "Achats"], ["vente", "Ventes"], ["detail", "Détail"], ["reserve", "Réserve"], ["controle", "Contrôles"]];
+const R = (x) => Math.round(x * 1e4) / 1e4;
 
-export default function Historique() {
-  const { S, c } = useStore();
-  const { id = "" } = useParams();
-  const go = useNavigate();
-  const [filtre, setFiltre] = useState("");
-  const a = art(S, id), h = a && historique(S, c, id);
-  const liste = h ? h.mouvements.filter((m) => !filtre || m.type === filtre) : [];
+export function historique(S, c, id) {
+  const ev = [], nom = (a) => art(S, a)?.n ?? "?";
+  const tot = { achatQ: 0, achatM: 0, venteQ: 0, venteM: 0, benefice: 0 };
+  const add = (t, type, titre, q, info = "") => ev.push({ t, type, titre, q: R(q), info });
 
-  return (
-    <>
-      <h1>Historique d’un article</h1>
-      <div className="card">
-        <ArticleSelect value={id} onPick={(x) => go(x ? "/historique/" + x : "/historique", { replace: true })} items={S.articles.map((x) => ({ a: x }))} />
-      </div>
-      {h && (
-        <>
-          <div className="card">
-            <Li a="Stock actuel" b={`${qf(h.stock)} ${a.u}`} />
-            <Li a="Quantité achetée" b={qf(h.tot.achatQ)} />
-            <Li a="Total des achats" amount={h.tot.achatM} />
-            <Li a="Quantité vendue" b={qf(h.tot.venteQ)} />
-            <Li a="Total des ventes" amount={h.tot.venteM} />
-            <Li a="Bénéfice" amount={h.tot.benefice} />
-          </div>
-          <select value={filtre} onChange={(e) => setFiltre(e.target.value)} style={{ marginBottom: 12 }}>
-            {FILTRES.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-          </select>
-          {!liste.length && <p className="mu">Aucun mouvement.</p>}
-          {liste.map((m, i) => (
-            <div className="card" key={i}>
-              <div className="row">
-                <b>{m.titre}</b>
-                {m.q !== 0 && <b className={"num " + (m.q < 0 ? "z" : "")}>{(m.q > 0 ? "+" : "") + qf(m.q)}</b>}
-              </div>
-              <div className="mu">{dt(m.t)} · {hm(m.t)}</div>
-              <div className="mu">{m.info}</div>
-              <div className="mu">Stock après : <b>{qf(m.reste)} {a.u}</b></div>
-            </div>
-          ))}
-        </>
-      )}
-    </>
-  );
+  S.ops.forEach((o) => {
+    if (o.status === "en cours") return;
+    (o.lines || []).forEach((l) => {
+      if (l.a !== id) return;
+      tot.achatQ += l.q; tot.achatM += l.c;
+      add(o.d2 || o.d, "achat", "Achat reçu", l.q, `${fm(l.c)} au total · ${fm(l.c / l.q)} l’unité · ${o.src === "apport" ? "apport externe" : "caisse"}${o.i ? " · " + o.i : ""}`);
+    });
+  });
+  S.details.forEach((d) => {
+    if (d.a === id) add(d.d, "detail", "Ouvert pour le détail", -d.q, `a donné ${qf(d.q2)} × ${nom(d.to)}`);
+    if (d.to === id) add(d.d, "detail", "Obtenu par détail", d.q2, `à partir de ${qf(d.q)} × ${nom(d.a)}`);
+  });
+  S.ventes.forEach((v) => {
+    if (v.a !== id) return;
+    const m = v.q * v.p, b = m - (c.cost[v.id] || 0), perte = v.mode === "perte";
+    tot.benefice += b;
+    if (!perte) { tot.venteQ += v.q; tot.venteM += m; }
+    const mode = perte ? "perte" : v.mode === "dette" ? (v.paid ? "dette payée" : "dette non payée") : "comptant";
+    add(v.d, "vente", perte ? "Perte" : v.client === "Clôture" ? "Vente retrouvée à la clôture" : "Vente", -v.q,
+      `${fm(m)} · ${fm(v.p)} l’unité · ${mode}${v.client && v.client !== "Clôture" ? " · " + v.client : ""} · bénéfice ${fm(b)}`);
+  });
+  (S.reserves || []).forEach((x) => {
+    if (x.a !== id) return;
+    // +1 ms : la mise en réserve se lit après le détail qui l'a créée
+    add(x.d + 1, "reserve", x.q > 0 ? "Mis en réserve" : "Sorti de la réserve", 0, `${qf(Math.abs(x.q))} · le stock total ne change pas`);
+  });
+  (S.controles || []).forEach((x) => x.lines.forEach((l) => {
+    if (l.a === id) add(x.d, "controle", "Ajustement au contrôle", l.cnt - l.sys, `système ${qf(l.sys)}, compté ${qf(l.cnt)}`);
+  }));
+
+  ev.sort((a, b) => a.t - b.t);
+  let stock = 0;
+  ev.forEach((e) => { stock = R(Math.max(0, stock + e.q)); e.reste = stock; });
+  return { mouvements: ev.reverse(), tot, stock: c.rows.find((r) => r.a.id === id)?.q ?? 0 };
 }
