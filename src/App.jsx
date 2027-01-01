@@ -17,6 +17,7 @@ import Cloture from "./pages/Cloture.jsx";
 import Parametres from "./pages/Parametres.jsx";
 import Menu from "./pages/Menu.jsx";
 import Objectifs from "./pages/Objectifs.jsx";
+import Historique from "./pages/Historique.jsx";
 import Controle from "./pages/Controle.jsx";
 import { NOM } from "./lib/brand.js";
 
@@ -59,6 +60,8 @@ export default function App() {
           <Route path="cloture" element={<Cloture />} />
           <Route path="parametres" element={<Parametres />} />
           <Route path="menu" element={<Menu />} />
+          <Route path="historique" element={<Historique />} />
+          <Route path="historique/:id" element={<Historique />} />
           <Route path="controle" element={<Controle />} />
           <Route path="objectifs" element={<Objectifs />} />
           <Route path="*" element={<Navigate to="/" replace />} />
