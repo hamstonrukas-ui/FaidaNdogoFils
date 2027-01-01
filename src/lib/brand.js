@@ -18,6 +18,7 @@ export const SECTIONS = [
   { titre: "Suivi", items: [
     ["/controle", "Contrôle", "Inventaire du jeudi", "lock"],
     ["/stock", "Stock", "Quantités et lots", "box"],
+    ["/historique", "Historique", "Mouvements d’un article", "clock"],
     ["/articles", "Articles", "Créer, fixer les prix", "list"],
     ["/journees", "Journées", "Historique", "calendar"],
   ] },
