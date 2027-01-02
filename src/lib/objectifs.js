@@ -1,5 +1,6 @@
 // Vision, objectifs et stratégies : année, trimestres, mois. Un objectif chiffré (ventes, en FC) peut être comparé aux ventes réelles.
 import { uid } from "./format.js";
+import { departDe } from "./data.js";
 
 export const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 export const TRIMESTRES = [["1er trimestre", "janvier à mars"], ["2e trimestre", "avril à juin"], ["3e trimestre", "juillet à septembre"], ["4e trimestre", "octobre à décembre"]];
@@ -14,8 +15,8 @@ export function bornes(a, t, p) {
 }
 // Ventes réalisées pendant la période (montant vendu, dettes comprises)
 export function realise(S, a, t, p) {
-  const [d0, d1] = bornes(a, t, p);
-  return S.ventes.reduce((s, v) => { const d = v.dt || v.d; return d >= d0 && d < d1 ? s + v.q * v.p : s; }, 0);
+  const [d0, d1] = bornes(a, t, p), t0 = departDe(S)?.d ?? 0; // les ventes d'essai ne comptent pas
+  return S.ventes.reduce((s, v) => { const d = v.dt || v.d; return v.d > t0 && d >= d0 && d < d1 ? s + v.q * v.p : s; }, 0);
 }
 
 export function checkObjectif(f) {
