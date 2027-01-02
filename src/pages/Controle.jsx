@@ -3,7 +3,7 @@ import { useStore } from "../store.jsx";
 import { DelButton, Li } from "../components/ui.jsx";
 import { SearchBox } from "../components/Recherche.jsx";
 import { chercher } from "../lib/classement.js";
-import { art } from "../lib/data.js";
+import { art, DEPART } from "../lib/data.js";
 import { dl, fm, hm, qf } from "../lib/format.js";
 import { applyControle, bilan, checkComptage, checkControle, ecarts, initCtl } from "../lib/controle.js";
 
@@ -29,6 +29,7 @@ export default function Controle() {
   const valider = () => {
     const e = checkControle(c, J, f);
     if (e) return notify(e);
+    if (f.depart && !window.confirm("Démarrage officiel : les totaux repartiront de zéro. Confirmer ?")) return;
     mutate((n) => applyControle(n, f, taux));
     setF(initCtl());
     notify("Contrôle terminé : le stock et la caisse sont ajustés. Bon travail !", "ok");
@@ -36,7 +37,11 @@ export default function Controle() {
 
   return (
     <>
-      <h1>Contrôle du jeudi</h1>
+      <h1>Contrôle du stock et de la caisse</h1>
+      <label className="row" style={{ justifyContent: "flex-start", gap: 10, marginBottom: 12 }}>
+        <input type="checkbox" checked={!!f.depart} onChange={(e) => set({ depart: e.target.checked })} style={{ width: 22, minHeight: 22 }} />
+        <span>Démarrage officiel (la période d’avant devient la période d’essai)</span>
+      </label>
       <div className="card">
         <b>{dernier ? `Depuis le contrôle du ${dl(dernier.d)}` : "Les 7 derniers jours"}</b>
         <Li a="Ventes" amount={b.ventes} />
@@ -96,7 +101,8 @@ export default function Controle() {
           <b>{dl(x.d)} · {hm(x.d)}</b>
           <Li a="Écart de caisse" amount={x.ec} signed />
           {x.lines.map((l) => <div className="mu" key={l.a}>{art(S, l.a)?.n ?? "?"} : {qf(l.sys)} → {qf(l.cnt)}</div>)}
-          <p style={{ whiteSpace: "pre-wrap" }}>{x.note}</p>
+          {x.note.startsWith(DEPART) && <span className="badge">Démarrage officiel</span>}
+          <p style={{ whiteSpace: "pre-wrap" }}>{x.note.replace(DEPART, "")}</p>
           {i === 0 && <DelButton onConfirm={() => del("ctl", x.id)} />}
         </div>
       ))}
