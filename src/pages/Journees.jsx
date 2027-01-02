@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { useStore } from "../store.jsx";
 import { Kpi, Li } from "../components/ui.jsx";
-import { art, dayStats } from "../lib/data.js";
+import { art, dayStats, departDe } from "../lib/data.js";
 import { dl, fm, hm, qf } from "../lib/format.js";
 
 function EcBadge({ j }) {
@@ -70,7 +70,7 @@ export default function Journees() {
         const s = dayStats(S, x, c);
         return (
           <Link key={x.id} className="tile" style={{ marginBottom: 10 }} to={"/journees/" + x.id}>
-            <div className="row"><b>{dl(x.o)}</b><EcBadge j={x} /></div>
+            <div className="row"><b>{dl(x.o)}</b><span>{x.o < (departDe(S)?.d ?? 0) && <span className="badge gd">Essai</span>} <EcBadge j={x} /></span></div>
             <small>Ventes {fm(s.tot)} · Bénéfice {fm(s.ben)} · Achats {fm(s.ach)}</small>
           </Link>
         );
