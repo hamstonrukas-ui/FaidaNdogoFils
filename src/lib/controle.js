@@ -1,12 +1,12 @@
 // Contrôle hebdomadaire (le jeudi) : inventaire de tout le stock et de toute la caisse, puis ajustement.
-import { calc } from "./data.js";
+import { calc, DEPART } from "./data.js";
 import { uid } from "./format.js";
 import { trimReserve } from "./actions.js";
 
 export const JOUR_CONTROLE = 4; // 0 = dimanche … 4 = jeudi
 const R = (x) => Math.round(x * 1e4) / 1e4;
 const rempli = (v) => v != null && v !== "" && parseFloat(v) >= 0;
-export const initCtl = () => ({ step: 1, cnt: {}, fc: "", usd: "", note: "" });
+export const initCtl = () => ({ step: 1, cnt: {}, fc: "", usd: "", note: "", depart: false });
 export const argentCompte = (f, taux) => R((parseFloat(f.fc) || 0) + (taux > 0 ? (parseFloat(f.usd) || 0) * taux : 0));
 
 export function ecarts(S, c, f, taux) {
@@ -32,7 +32,7 @@ export function checkComptage(c, J, f) {
 export const checkControle = (c, J, f) => checkComptage(c, J, f) || (f.note.trim() ? null : "Écrivez la conclusion du contrôle.");
 export function applyControle(n, f, taux) {
   const k = ecarts(n, calc(n), f, taux), id = uid();
-  (n.controles = n.controles || []).push({ id, d: Date.now(), note: f.note.trim(), exp: k.exp, cash: k.cash, ec: k.ec, lines: k.faux.map((l) => ({ a: l.a, sys: l.sys, cnt: l.cnt, u: l.u })) });
+  (n.controles = n.controles || []).push({ id, d: Date.now(), note: (f.depart ? DEPART : "") + f.note.trim(), exp: k.exp, cash: k.cash, ec: k.ec, lines: k.faux.map((l) => ({ a: l.a, sys: l.sys, cnt: l.cnt, u: l.u })) });
   trimReserve(n, null, id); // ce qui manque est d'abord retiré de l'étagère, puis de la réserve
 }
 // Résumé de la période entre le contrôle précédent (ou 7 jours) et ce moment
