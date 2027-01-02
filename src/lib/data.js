@@ -8,6 +8,9 @@ export const stockOf = (c, id) => c.rows.find((x) => x.a.id === id) || { q: 0, a
 export const reserveNote = (S, id) => Math.round((S.reserves || []).filter((x) => x.a === id).reduce((t, x) => t + x.q, 0) * 1e4) / 1e4;
 export const reserveOf = (S, c, id) => Math.max(0, Math.min(reserveNote(S, id), stockOf(c, id).q));
 export const etagereOf = (S, c, id) => Math.max(0, Math.round((stockOf(c, id).q - reserveOf(S, c, id)) * 1e4) / 1e4);
+// Démarrage officiel : un contrôle marqué, à partir duquel les totaux repartent de zéro (l'essai reste dans l'historique)
+export const DEPART = "[DÉPART] ";
+export const departDe = (S) => (S.controles || []).filter((x) => x.note.startsWith(DEPART)).sort((a, b) => a.d - b.d).slice(-1)[0] || null;
 export const canDel = (J, x) => !!J && x.j === J.id;
 export const isStale = (J) => !!J && new Date(J.o).toDateString() !== new Date().toDateString();
 export function dueCount(S) {
@@ -21,17 +24,19 @@ const inDay = (D, t) => t >= D.o && (D.f == null || t <= D.f);
 export const dayAt = (S, t) => [...S.journees].reverse().find((D) => inDay(D, t)) || null;
 
 export function calc(S) {
+  const dep0 = departDe(S), t0 = dep0 ? dep0.d : 0; // totaux comptés depuis le démarrage officiel
   const ev = [], lots = {}, profit = {}, cost = {}, n = {};
-  let caIn = 0, adj = 0, sp = 0, apport = 0, enc = 0, encN = 0, achats = 0, cash = 0, dette = 0, legacy = 0, depCaisse = 0, dep = 0;
-  (S.depenses || []).forEach((x) => { dep += x.m; if (x.src === "caisse") depCaisse += x.m; }); // dépenses payées avec la caisse
-  S.ca.forEach((x) => { if (x.adj) adj += x.m; else caIn += x.m; });
+  let caNeuf = 0, caIn = 0, adj = 0, sp = 0, apport = 0, enc = 0, encN = 0, achats = 0, cash = 0, dette = 0, legacy = 0, depCaisse = 0, dep = 0;
+  (S.depenses || []).forEach((x) => { if (x.d > t0) dep += x.m; if (x.src === "caisse") depCaisse += x.m; }); // dépenses payées avec la caisse
+  S.ca.forEach((x) => { if (x.adj) adj += x.m; else { caIn += x.m; if (x.d > t0) caNeuf += x.m; } });
+  if (dep0) caNeuf += dep0.cash; // capital de départ : l'argent compté ce jour-là
   S.ops.forEach((o) => {
-    if (o.src === "apport") apport += o.m;
+    if (o.src === "apport" && o.d > t0) apport += o.m;
     if (o.status === "en cours") { enc += o.m; encN++; if (o.src === "caisse") sp += o.m; }
     else {
       let real = 0;
       o.lines.forEach((l) => { real += l.c; ev.push({ t: o.d2 || o.d, k: "lot", a: l.a, q: l.q, c: l.c }); });
-      achats += real;
+      if ((o.d2 || o.d) > t0) achats += real;
       if (o.src === "caisse") sp += real;
     }
   });
@@ -59,12 +64,12 @@ export function calc(S) {
       e.x.lines.forEach((l) => {
         const diff = l.cnt - l.sys;
         if (diff > 0) add(l.a, diff, diff * l.u, "Inventaire");
-        else profit[l.a] = (profit[l.a] || 0) - take(l.a, -diff); // manquant : perte au prix d'achat
+        else { const perte = take(l.a, -diff); if (e.t > t0) profit[l.a] = (profit[l.a] || 0) - perte; } // manquant : perte au prix d'achat
       });
     } else {
       const v = e.v, c2 = take(v.a, v.q), r = v.q * v.p;
       cost[v.id] = c2;
-      profit[v.a] = (profit[v.a] || 0) + r - c2;
+      if (v.d > t0) profit[v.a] = (profit[v.a] || 0) + r - c2;
       if (v.mode !== "dette" || v.paid) {
         cash += r;
         const D = dayAt(S, v.mode === "dette" ? (v.pd ?? v.d) : v.d);
@@ -85,7 +90,7 @@ export function calc(S) {
     tp += p;
     return { a, q, val, avg: q ? val / q : 0, lots: L, p };
   });
-  return { caIn, vt: cash, ca: caIn + cash, caisse: caIn + adj + legacy - sp + box - depCaisse, dep, apport, enc, encN, achats, rows, sv, tp, dette, cost };
+  return { caIn: caNeuf, vt: cash, ca: caNeuf + cash, caisse: caIn + adj + legacy - sp + box - depCaisse, dep, apport, enc, encN, achats, rows, sv, tp, dette, cost };
 }
 
 export function dayStats(S, j, c) {
